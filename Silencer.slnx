@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="Silencer.Tests/Silencer.Tests.csproj" />
+  <Project Path="Silencer/Silencer.csproj" />
+</Solution>
