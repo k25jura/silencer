@@ -11,35 +11,45 @@ public sealed class SoundAlertServiceTests
         public int WavPlayCount { get; private set; }
         public int FilePlayCount { get; private set; }
         public int FallbackPlayCount { get; private set; }
+        public int FadeOutCount { get; private set; }
+        public float LastVolume { get; private set; }
         public string? LastFilePath { get; private set; }
         public byte[]? LastWav { get; private set; }
         public bool ThrowOnWav { get; set; }
         public bool ThrowOnFile { get; set; }
 
-        public void PlayWav(byte[] wavBytes)
+        public void PlayWav(byte[] wavBytes, float volume, Action? onFinished = null)
         {
             if (ThrowOnWav)
             {
                 throw new InvalidOperationException("Audio output unavailable");
             }
             LastWav = wavBytes;
+            LastVolume = volume;
             WavPlayCount++;
+            onFinished?.Invoke();
         }
 
-        public void PlayFile(string filePath)
+        public void PlayFile(string filePath, float volume, Action? onFinished = null)
         {
             if (ThrowOnFile)
             {
                 throw new InvalidOperationException("Custom audio unreadable");
             }
             LastFilePath = filePath;
+            LastVolume = volume;
             FilePlayCount++;
+            onFinished?.Invoke();
         }
 
-        public void PlayFallback()
+        public void PlayFallback(Action? onFinished = null)
         {
             FallbackPlayCount++;
+            onFinished?.Invoke();
         }
+
+        public void SetLiveVolume(float volume) => LastVolume = volume;
+        public void FadeOutAndStop() => FadeOutCount++;
     }
 
     [Fact]

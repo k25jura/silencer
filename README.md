@@ -1,24 +1,33 @@
+<p align="left">
+  <img src="Silencer/Assets/silencer.svg" width="60" height="60" alt="Silencer icon" />
+</p>
+
 # Silencer
 
-Lightweight Windows desktop utility (.NET 8 WPF + NAudio) that monitors microphone loudness in real time (dBFS) and alerts you when you talk too loudly via a focus-safe click-through overlay and a cooldown-gated soft chime.
+Lightweight Windows desktop utility (.NET 8 WPF + NAudio) that monitors microphone loudness in real time (dBFS) and alerts you when you talk too loudly via a focus-safe click-through overlay and a cooldown-gated audio notification.
 
 ## Features
 - **Low-latency WASAPI capture** via `NAudio` (`WasapiCapture` + `MMDeviceEnumerator` + live hot-plug/default device notifications), supporting 32-bit IEEE float (`WaveFormatExtensible`) and 16/24/32-bit PCM.
 - **Anti-spike DSP:** RMS to dBFS (`20 * log10(RMS + 1e-6)`), time-based 50ms attack / 300ms decay smoothing, configurable sustain duration (100-500ms) with 1.5 dB release hysteresis.
-- **Focus-safe click-through overlay:** frameless transparent topmost window with Win32 `WS_EX_TRANSPARENT | WS_EX_LAYERED | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW`, expanded 4-edge/corner red vignette, frameless warning icon + text, smooth fade-in/out, and toggleable pulse animation.
-- **Discreet audio alert:** in-memory synthesized soft two-tone chime (with `SystemSounds.Exclamation` fallback) gated by a strict configurable cooldown (1.0-5.0s).
-- **Multi-page dark monochrome UI:** Home page (rounded live meter, interactive rolling volume history graph, quick threshold adjustment, Pause, Test alert, Calibrate), Settings page (globe language dropdown for English / Ukrainian, microphone selection, Discord-style sliders, overlay/pulse/sound toggles, Start with Windows via `HKCU\...\Run` synced with Task Manager, minimize to system tray), and guided 3-step Calibration flow to compute recommended threshold and sustain duration.
-- **Persistence:** auto-saved atomically to `%LOCALAPPDATA%\Silencer\config.json` via `System.Text.Json`.
+- **Guided 3-step calibration:** Measures room noise, normal speech, and loud speech to calculate tailored threshold and sustain settings.
+- **Focus-safe click-through overlay:** Frameless transparent topmost window (`WS_EX_TRANSPARENT | WS_EX_LAYERED | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW`), expanded dark-backed red vignette, double-proof dark-outlined Manrope warning message + icon, 7 taskbar-aware screen positions, fade-only transitions, toggleable pulse animation, and optional hold-until-sound-finishes mode.
+- **Configurable notification audio:** Normalized built-in presets (`Soft chime`, `Crisp ping`, `Low pulse`, `Windows exclamation`) + custom audio file picker (`.wav`, `.mp3`, `.ogg`, `.aiff`, `.m4a`, `.wma`), live volume control (accessible from both Home and Settings), smooth fade-in / fade-out crossfades, and strict configurable cooldown (1.0-5.0s).
+- **Minimal monochrome dark UI:** Bundled Manrope font (Latin + Ukrainian Cyrillic, SIL OFL 1.1), frameless rounded level meter with Discord-style dB ticks and hover/drag threshold picker, collapsible live volume history graph, native Windows 11 dark tray menu (Windhawk-compatible), Start with Windows synced with Task Manager, English / Ukrainian localization, Danger Zone reset, and automatic GitHub Releases update checker.
+- **Persistence:** Atomically saved to `%LOCALAPPDATA%\Silencer\config.json` via `System.Text.Json`.
+
+## Download
+
+Grab the latest executable from [GitHub Releases](https://github.com/k25jura/silencer/releases).
 
 ## Structure
 ```text
 Silencer/
-  Assets/silencer.ico
-  Controls/LevelMeterControl.xaml(.cs)
+  Assets/{silencer.ico,silencer.svg,kjurius-logo.png,Fonts/Manrope-*.ttf}
+  Controls/{LevelMeterControl,OutlinedTextControl,SettingSliderControl,VolumeGraphControl}
   Localization/{en,uk}.json
   Models/{AppConfig,AudioDeviceItem}.cs
   Native/Win32.cs
-  Services/{AudioMonitorService,AudioSignalProcessor,ConfigService,LocalizationService,SoundAlertService,TrayIconService}.cs
+  Services/{AlertAudioSampleProvider,AudioMonitorService,AudioSignalProcessor,CalibrationAnalyzer,ConfigService,LocalizationService,SoundAlertService,StartupService,TrayIconService,UpdateCheckService}.cs
   Themes/DarkTheme.xaml
   ViewModels/{MainViewModel,RelayCommand}.cs
   Views/{MainWindow,OverlayWindow}.xaml(.cs)
@@ -27,7 +36,7 @@ Silencer.Tests/
 
 ## Build & Test
 ```powershell
-dotnet test Silencer.slnx
+dotnet test Silencer.slnx -c Release
 dotnet build Silencer.slnx -c Release
 ```
 
@@ -47,7 +56,7 @@ dotnet publish Silencer/Silencer.csproj -c Release -r win-x64 `
   -o publish/self-contained
 ```
 
-**Framework-dependent single-file executable (`win-x64`, ~0.8 MB when .NET 8 Desktop Runtime is installed):**
+**Framework-dependent single-file executable (`win-x64`, ~1.3 MB when .NET 8 Desktop Runtime is installed):**
 ```powershell
 dotnet publish Silencer/Silencer.csproj -c Release -r win-x64 `
   --self-contained false `
@@ -56,3 +65,6 @@ dotnet publish Silencer/Silencer.csproj -c Release -r win-x64 `
   -p:DebugSymbols=false `
   -o publish/framework-dependent
 ```
+
+## Credits
+Made by **kjurius** ([k25jura](https://github.com/k25jura)). Built with .NET 8 WPF, [NAudio](https://github.com/naudio/NAudio), and [Manrope](https://github.com/googlefonts/manrope) (SIL OFL 1.1).

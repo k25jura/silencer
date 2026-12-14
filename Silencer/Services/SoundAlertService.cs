@@ -9,113 +9,184 @@ namespace Silencer.Services;
 
 public interface ISoundPlayerBackend
 {
-    void PlayWav(byte[] wavBytes);
-    void PlayFile(string filePath);
-    void PlayFallback();
+    void PlayWav(byte[] wavBytes, float volume, Action? onFinished = null);
+    void PlayFile(string filePath, float volume, Action? onFinished = null);
+    void PlayFallback(Action? onFinished = null);
+    void SetLiveVolume(float volume);
+    void FadeOutAndStop();
 }
 
-internal sealed class SystemSoundPlayerBackend : ISoundPlayerBackend, IDisposable
+internal sealed class NaudioAlertPlayerBackend : ISoundPlayerBackend, IDisposable
 {
     private readonly object _playLock = new();
-    private SoundPlayer? _player;
-    private MemoryStream? _stream;
-    private byte[]? _loadedWav;
-    private WaveOutEvent? _customOutput;
-    private AudioFileReader? _customReader;
+    private readonly List<ActivePlayback> _fadingOut = [];
+    private ActivePlayback? _active;
+    private bool _disposed;
 
-    public void PlayWav(byte[] wavBytes)
+    private sealed class ActivePlayback(
+        WaveOutEvent output,
+        AlertAudioSampleProvider fader,
+        IDisposable[] disposables)
     {
-        lock (_playLock)
-        {
-            if (!ReferenceEquals(_loadedWav, wavBytes) || _player is null)
-            {
-                _player?.Dispose();
-                _stream?.Dispose();
-
-                _stream = new MemoryStream(wavBytes, writable: false);
-                _player = new SoundPlayer(_stream);
-                _player.Load();
-                _loadedWav = wavBytes;
-            }
-
-            _player.Play();
-        }
+        public WaveOutEvent Output { get; } = output;
+        public AlertAudioSampleProvider Fader { get; } = fader;
+        public IDisposable[] Disposables { get; } = disposables;
+        public int CleanedUp;
     }
 
-    public void PlayFile(string filePath)
+    public void PlayWav(byte[] wavBytes, float volume, Action? onFinished = null)
+    {
+        var ms = new MemoryStream(wavBytes, writable: false);
+        var reader = new WaveFileReader(ms);
+        var sampleProvider = reader.ToSampleProvider();
+        StartSamplePlayback(sampleProvider, volume, fadeInMs: 12, fadeOutMs: 220, [reader, ms], onFinished);
+    }
+
+    public void PlayFile(string filePath, float volume, Action? onFinished = null)
     {
         if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
         {
             throw new FileNotFoundException("Custom alert audio file not found.", filePath);
         }
 
+        var reader = new AudioFileReader(filePath);
+        StartSamplePlayback(reader, volume, fadeInMs: 45, fadeOutMs: 280, [reader], onFinished);
+    }
+
+    public void PlayFallback(Action? onFinished = null)
+    {
+        FadeOutAndStop();
+        SystemSounds.Exclamation.Play();
+        if (onFinished is not null)
+        {
+            _ = Task.Delay(350).ContinueWith(_ => onFinished());
+        }
+    }
+
+    public void SetLiveVolume(float volume)
+    {
         lock (_playLock)
         {
-            StopCustomPlaybackCore();
-
-            var reader = new AudioFileReader(filePath);
-            var output = new WaveOutEvent();
-            output.Init(reader);
-
-            _customReader = reader;
-            _customOutput = output;
-
-            output.PlaybackStopped += (_, _) =>
+            if (_active is not null)
             {
-                lock (_playLock)
-                {
-                    if (ReferenceEquals(_customOutput, output))
-                    {
-                        StopCustomPlaybackCore();
-                    }
-                    else
-                    {
-                        output.Dispose();
-                        reader.Dispose();
-                    }
-                }
-            };
-
-            output.Play();
+                _active.Fader.Volume = volume;
+            }
         }
     }
 
-    public void PlayFallback()
+    public void FadeOutAndStop()
     {
-        SystemSounds.Exclamation.Play();
-    }
-
-    private void StopCustomPlaybackCore()
-    {
-        if (_customOutput is not null)
+        lock (_playLock)
         {
-            try
+            if (_active is not null)
             {
-                _customOutput.Stop();
+                _active.Fader.TriggerFadeOut();
+                _fadingOut.Add(_active);
+                _active = null;
             }
-            catch
-            {
-                // Ignore stop failures on disposed or unavailable audio endpoints.
-            }
+        }
+    }
 
-            _customOutput.Dispose();
-            _customOutput = null;
+    private void StartSamplePlayback(
+        ISampleProvider source,
+        float volume,
+        int fadeInMs,
+        int fadeOutMs,
+        IDisposable[] resources,
+        Action? onFinished)
+    {
+        var fader = new AlertAudioSampleProvider(source, volume, fadeInMs, fadeOutMs);
+        var output = new WaveOutEvent { DesiredLatency = 60 };
+        var playback = new ActivePlayback(output, fader, resources);
+
+        try
+        {
+            output.Init(fader);
+        }
+        catch
+        {
+            output.Dispose();
+            foreach (var r in resources) r.Dispose();
+            throw;
         }
 
-        _customReader?.Dispose();
-        _customReader = null;
+        output.PlaybackStopped += (_, _) =>
+        {
+            bool wasCurrentActive;
+            lock (_playLock)
+            {
+                wasCurrentActive = ReferenceEquals(_active, playback);
+                if (wasCurrentActive)
+                {
+                    _active = null;
+                }
+
+                _fadingOut.Remove(playback);
+            }
+
+            CleanupPlayback(playback);
+
+            if (wasCurrentActive)
+            {
+                onFinished?.Invoke();
+            }
+        };
+
+        lock (_playLock)
+        {
+            if (_disposed)
+            {
+                CleanupPlayback(playback);
+                return;
+            }
+
+            // Crossfade: gracefully fade out any currently playing sound while fading in the new one.
+            if (_active is not null)
+            {
+                _active.Fader.TriggerFadeOut();
+                _fadingOut.Add(_active);
+            }
+
+            _active = playback;
+        }
+
+        output.Play();
+    }
+
+    private static void CleanupPlayback(ActivePlayback playback)
+    {
+        if (Interlocked.Exchange(ref playback.CleanedUp, 1) != 0)
+        {
+            return;
+        }
+
+        try { playback.Output.Dispose(); } catch { }
+        foreach (var d in playback.Disposables)
+        {
+            try { d.Dispose(); } catch { }
+        }
     }
 
     public void Dispose()
     {
+        List<ActivePlayback> toDispose = [];
         lock (_playLock)
         {
-            StopCustomPlaybackCore();
-            _player?.Dispose();
-            _stream?.Dispose();
-            _player = null;
-            _stream = null;
-            _loadedWav = null;
+            _disposed = true;
+            if (_active is not null)
+            {
+                toDispose.Add(_active);
+                _active = null;
+            }
+
+            toDispose.AddRange(_fadingOut);
+            _fadingOut.Clear();
+        }
+
+        foreach (var p in toDispose)
+        {
+            try { p.Output.Stop(); } catch { }
+            CleanupPlayback(p);
         }
     }
 }
@@ -133,6 +204,10 @@ public sealed class SoundAlertService : IDisposable
     private bool _hasPlayed;
     private TimeSpan _lastPlayedAt;
     private double _cooldownSeconds = AppConfig.DefaultCooldownSeconds;
+    private double _notificationVolume = AppConfig.DefaultNotificationVolume;
+    private int _isPlaying;
+
+    public event EventHandler? PlaybackFinished;
 
     public SoundAlertService(Func<TimeSpan>? clock = null, ISoundPlayerBackend? backend = null)
     {
@@ -153,7 +228,7 @@ public sealed class SoundAlertService : IDisposable
         }
         else
         {
-            _backend = new SystemSoundPlayerBackend();
+            _backend = new NaudioAlertPlayerBackend();
             _ownsBackend = true;
         }
 
@@ -163,10 +238,22 @@ public sealed class SoundAlertService : IDisposable
     }
 
     public bool IsEnabled { get; set; } = true;
-
     public AlertSoundPreset SoundPreset { get; set; } = AlertSoundPreset.SoftChime;
-
     public string? CustomSoundPath { get; set; }
+    public bool IsPlaying => Volatile.Read(ref _isPlaying) != 0;
+
+    public double NotificationVolume
+    {
+        get => _notificationVolume;
+        set
+        {
+            double clamped = double.IsFinite(value)
+                ? Math.Clamp(value, AppConfig.MinNotificationVolume, AppConfig.MaxNotificationVolume)
+                : AppConfig.DefaultNotificationVolume;
+            _notificationVolume = clamped;
+            _backend.SetLiveVolume((float)clamped);
+        }
+    }
 
     public double CooldownSeconds
     {
@@ -198,6 +285,7 @@ public sealed class SoundAlertService : IDisposable
     {
         AlertSoundPreset preset;
         string? customPath;
+        float volume;
 
         lock (_gateLock)
         {
@@ -222,39 +310,59 @@ public sealed class SoundAlertService : IDisposable
 
             preset = SoundPreset;
             customPath = CustomSoundPath;
+            volume = (float)_notificationVolume;
         }
 
-        PlaySelectedPreset(preset, customPath);
+        if (volume <= 0.001f && preset != AlertSoundPreset.SystemExclamation)
+        {
+            return false;
+        }
+
+        PlaySelectedPreset(preset, customPath, volume);
         return true;
     }
 
-    private void PlaySelectedPreset(AlertSoundPreset preset, string? customPath)
+    public void FadeOutActivePlayback()
     {
+        Volatile.Write(ref _isPlaying, 0);
+        _backend.FadeOutAndStop();
+    }
+
+    private void PlaySelectedPreset(AlertSoundPreset preset, string? customPath, float volume)
+    {
+        Volatile.Write(ref _isPlaying, 1);
+
+        void OnFinished()
+        {
+            Volatile.Write(ref _isPlaying, 0);
+            PlaybackFinished?.Invoke(this, EventArgs.Empty);
+        }
+
         try
         {
             switch (preset)
             {
                 case AlertSoundPreset.CrispPing:
-                    _backend.PlayWav(_crispPingWav);
+                    _backend.PlayWav(_crispPingWav, volume, OnFinished);
                     break;
                 case AlertSoundPreset.LowPulse:
-                    _backend.PlayWav(_lowPulseWav);
+                    _backend.PlayWav(_lowPulseWav, volume, OnFinished);
                     break;
                 case AlertSoundPreset.SystemExclamation:
-                    _backend.PlayFallback();
+                    _backend.PlayFallback(OnFinished);
                     break;
                 case AlertSoundPreset.Custom:
                     if (!string.IsNullOrWhiteSpace(customPath))
                     {
-                        _backend.PlayFile(customPath);
+                        _backend.PlayFile(customPath, volume, OnFinished);
                     }
                     else
                     {
-                        _backend.PlayWav(_softChimeWav);
+                        _backend.PlayWav(_softChimeWav, volume, OnFinished);
                     }
                     break;
                 default:
-                    _backend.PlayWav(_softChimeWav);
+                    _backend.PlayWav(_softChimeWav, volume, OnFinished);
                     break;
             }
         }
@@ -264,28 +372,29 @@ public sealed class SoundAlertService : IDisposable
             {
                 if (preset == AlertSoundPreset.Custom)
                 {
-                    _backend.PlayWav(_softChimeWav);
+                    _backend.PlayWav(_softChimeWav, volume, OnFinished);
                 }
                 else
                 {
-                    _backend.PlayFallback();
+                    _backend.PlayFallback(OnFinished);
                 }
             }
             catch
             {
-                // Suppress audio device errors so alerting never crashes the app.
+                OnFinished();
             }
         }
     }
 
+    // Mastered around ~0.74-0.78 peak amplitude so built-in presets match typical imported audio volume.
     public static byte[] GenerateSoftChimeWav(int sampleRate = 44100) =>
-        GenerateTwoToneWav(783.99, 587.33, 0.085, 0.115, 0.18, sampleRate);
+        GenerateTwoToneWav(783.99, 587.33, 0.085, 0.125, 0.74, sampleRate);
 
     public static byte[] GenerateCrispPingWav(int sampleRate = 44100) =>
-        GenerateSingleDecayToneWav(880.0, 0.17, 0.17, sampleRate);
+        GenerateSingleDecayToneWav(880.0, 0.19, 0.72, sampleRate);
 
     public static byte[] GenerateLowPulseWav(int sampleRate = 44100) =>
-        GenerateTwoToneWav(329.63, 261.63, 0.095, 0.130, 0.24, sampleRate);
+        GenerateTwoToneWav(329.63, 261.63, 0.095, 0.140, 0.78, sampleRate);
 
     private static byte[] GenerateSingleDecayToneWav(double freq, double seconds, double amplitude, int sampleRate)
     {
@@ -297,8 +406,8 @@ public sealed class SoundAlertService : IDisposable
         {
             double t = i / (double)sampleRate;
             double attack = i < attackSamples ? 0.5 * (1.0 - Math.Cos(Math.PI * i / attackSamples)) : 1.0;
-            double decay = Math.Exp(-t * 18.0);
-            double wave = (Math.Sin(2.0 * Math.PI * freq * t) + 0.25 * Math.Sin(4.0 * Math.PI * freq * t)) * attack * decay;
+            double decay = Math.Exp(-t * 16.0);
+            double wave = (0.8 * Math.Sin(2.0 * Math.PI * freq * t) + 0.2 * Math.Sin(4.0 * Math.PI * freq * t)) * attack * decay;
             samples[i] = (short)Math.Clamp(Math.Round(wave * amplitude * short.MaxValue), short.MinValue, short.MaxValue);
         }
 

@@ -12,14 +12,20 @@ namespace Silencer.Views;
 public partial class OverlayWindow : Window
 {
     private static readonly TimeSpan HoldDuration = TimeSpan.FromMilliseconds(2000);
+    private static readonly TimeSpan MaxSoundHoldDuration = TimeSpan.FromSeconds(60);
     private static readonly Duration FadeInDuration = new(TimeSpan.FromMilliseconds(220));
     private static readonly Duration FadeOutDuration = new(TimeSpan.FromMilliseconds(460));
     private static readonly Duration PulseHalfCycle = new(TimeSpan.FromMilliseconds(580));
 
     private readonly DispatcherTimer _holdTimer;
+    private readonly DispatcherTimer _maxSoundHoldTimer;
     private int _displayGeneration;
     private bool _isClosing;
     private bool _isPulsing;
+    private bool _waitingForSoundEnd;
+    private bool _minHoldElapsed;
+
+    public event EventHandler? FadeOutStarting;
 
     public OverlayWindow(LocalizationService localization)
     {
@@ -28,6 +34,14 @@ public partial class OverlayWindow : Window
 
         _holdTimer = new DispatcherTimer { Interval = HoldDuration };
         _holdTimer.Tick += OnHoldTimerTick;
+
+        _maxSoundHoldTimer = new DispatcherTimer { Interval = MaxSoundHoldDuration };
+        _maxSoundHoldTimer.Tick += (_, _) =>
+        {
+            _waitingForSoundEnd = false;
+            _maxSoundHoldTimer.Stop();
+            BeginFadeOut();
+        };
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -41,7 +55,10 @@ public partial class OverlayWindow : Window
         }
     }
 
-    public void ShowAlert(bool pulseEnabled = true, OverlayPosition position = OverlayPosition.TopCenter)
+    public void ShowAlert(
+        bool pulseEnabled = true,
+        OverlayPosition position = OverlayPosition.TopCenter,
+        bool holdUntilSoundEnds = false)
     {
         if (_isClosing)
         {
@@ -50,6 +67,9 @@ public partial class OverlayWindow : Window
 
         _displayGeneration++;
         _holdTimer.Stop();
+        _maxSoundHoldTimer.Stop();
+        _waitingForSoundEnd = holdUntilSoundEnds;
+        _minHoldElapsed = false;
 
         PositionOnActiveMonitor(position);
 
@@ -72,6 +92,27 @@ public partial class OverlayWindow : Window
 
         ConfigurePulse(pulseEnabled);
         _holdTimer.Start();
+
+        if (holdUntilSoundEnds)
+        {
+            _maxSoundHoldTimer.Start();
+        }
+    }
+
+    public void NotifySoundFinished()
+    {
+        if (_isClosing || !_waitingForSoundEnd)
+        {
+            return;
+        }
+
+        _waitingForSoundEnd = false;
+        _maxSoundHoldTimer.Stop();
+
+        if (_minHoldElapsed)
+        {
+            BeginFadeOut();
+        }
     }
 
     public void Shutdown()
@@ -83,6 +124,7 @@ public partial class OverlayWindow : Window
 
         _isClosing = true;
         _holdTimer.Stop();
+        _maxSoundHoldTimer.Stop();
         StopPulse();
         try
         {
@@ -143,7 +185,20 @@ public partial class OverlayWindow : Window
     private void OnHoldTimerTick(object? sender, EventArgs e)
     {
         _holdTimer.Stop();
+        _minHoldElapsed = true;
+
+        if (_waitingForSoundEnd)
+        {
+            return;
+        }
+
+        BeginFadeOut();
+    }
+
+    private void BeginFadeOut()
+    {
         int generation = _displayGeneration;
+        FadeOutStarting?.Invoke(this, EventArgs.Empty);
 
         var fadeOut = new DoubleAnimation
         {

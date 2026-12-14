@@ -140,6 +140,149 @@
                                 Orientation="Horizontal"
                                 VerticalAlignment="Center"
                                 WindowChrome.IsHitTestVisibleInChrome="True">
+                        <!-- Subtle update available button (visible only when newer GitHub release is detected) -->
+                        <Button Style="{StaticResource HeaderIconButtonStyle}"
+                                Command="{Binding OpenUpdateReleaseCommand}"
+                                ToolTip="{Binding UpdateHeaderTooltip}"
+                                Visibility="{Binding IsUpdateAvailable, Converter={StaticResource BoolToVis}}"
+                                Margin="0,0,4,0">
+                            <Path Data="M 8,2.5 V 10.5 M 4.8,7.6 L 8,10.8 L 11.2,7.6 M 3.5,13 H 12.5"
+                                  Stroke="{StaticResource AccentWhiteBrush}"
+                                  StrokeThickness="1.35"
+                                  StrokeStartLineCap="Round"
+                                  StrokeEndLineCap="Round"
+                                  StrokeLineJoin="Round"
+                                  Width="15"
+                                  Height="15"
+                                  Stretch="Uniform" />
+                        </Button>
+
+                        <!-- Quick notification volume popover (next to Settings on Home) -->
+                        <Grid Visibility="{Binding IsHomePage, Converter={StaticResource BoolToVis}}"
+                              Margin="0,0,4,0">
+                            <ToggleButton x:Name="VolumeMenuToggle"
+                                          Width="30"
+                                          Height="28"
+                                          Padding="0"
+                                          ToolTip="{Binding Loc[Header_VolumeTooltip]}">
+                                <ToggleButton.Style>
+                                    <Style TargetType="ToggleButton" BasedOn="{StaticResource LanguageTriggerButtonStyle}">
+                                        <Setter Property="Background" Value="Transparent" />
+                                        <Setter Property="BorderBrush" Value="Transparent" />
+                                        <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsOpen, ElementName=VolumePopup}" Value="True">
+                                                <Setter Property="IsHitTestVisible" Value="False" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </ToggleButton.Style>
+                                <Viewbox Width="15" Height="15" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <Canvas Width="24" Height="24">
+                                        <Path Data="M 11,5 L 6,9 H 2 V 15 H 6 L 11,19 Z"
+                                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"
+                                              StrokeThickness="1.8"
+                                              StrokeLineJoin="Round" />
+                                        <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"
+                                              StrokeThickness="1.8"
+                                              StrokeStartLineCap="Round"
+                                              StrokeEndLineCap="Round">
+                                            <Path.Style>
+                                                <Style TargetType="Path">
+                                                    <Setter Property="Data" Value="M 15.54,8.46 A 5,5 0 0 1 15.54,15.54 M 19.07,4.93 A 10,10 0 0 1 19.07,19.07" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsNotificationMuted}" Value="True">
+                                                            <Setter Property="Data" Value="M 22,9 L 16,15 M 16,9 L 22,15" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Path.Style>
+                                        </Path>
+                                    </Canvas>
+                                </Viewbox>
+                            </ToggleButton>
+
+                            <Popup x:Name="VolumePopup"
+                                   PlacementTarget="{Binding ElementName=VolumeMenuToggle}"
+                                   Placement="Bottom"
+                                   HorizontalOffset="-166"
+                                   VerticalOffset="6"
+                                   StaysOpen="False"
+                                   AllowsTransparency="True"
+                                   PopupAnimation="Fade"
+                                   IsOpen="{Binding IsChecked, ElementName=VolumeMenuToggle, Mode=TwoWay}">
+                                <Border Width="224"
+                                        Background="{StaticResource LayerBgBrush}"
+                                        BorderBrush="{StaticResource BorderStrokeBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="8"
+                                        Padding="14,12">
+                                    <StackPanel>
+                                        <Grid Margin="0,0,0,8">
+                                            <TextBlock Text="{Binding Loc[Settings_NotificationVolume]}"
+                                                       Foreground="{StaticResource TextPrimaryBrush}"
+                                                       FontSize="12.5"
+                                                       FontWeight="SemiBold"
+                                                       VerticalAlignment="Center" />
+                                            <TextBlock Text="{Binding NotificationVolumeDisplay}"
+                                                       HorizontalAlignment="Right"
+                                                       Foreground="{StaticResource TextSecondaryBrush}"
+                                                       FontSize="12"
+                                                       FontWeight="SemiBold"
+                                                       Typography.NumeralAlignment="Tabular"
+                                                       VerticalAlignment="Center" />
+                                        </Grid>
+
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="10" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <Button Grid.Column="0"
+                                                    Style="{StaticResource HeaderIconButtonStyle}"
+                                                    Width="26"
+                                                    Height="26"
+                                                    Command="{Binding ToggleMuteNotificationCommand}">
+                                                <Viewbox Width="14" Height="14">
+                                                    <Canvas Width="24" Height="24">
+                                                        <Path Data="M 11,5 L 6,9 H 2 V 15 H 6 L 11,19 Z"
+                                                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                              StrokeThickness="1.8"
+                                                              StrokeLineJoin="Round" />
+                                                        <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                              StrokeThickness="1.8"
+                                                              StrokeStartLineCap="Round"
+                                                              StrokeEndLineCap="Round">
+                                                            <Path.Style>
+                                                                <Style TargetType="Path">
+                                                                    <Setter Property="Data" Value="M 15.54,8.46 A 5,5 0 0 1 15.54,15.54" />
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding IsNotificationMuted}" Value="True">
+                                                                            <Setter Property="Data" Value="M 22,9 L 16,15 M 16,9 L 22,15" />
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </Path.Style>
+                                                        </Path>
+                                                    </Canvas>
+                                                </Viewbox>
+                                            </Button>
+
+                                            <Slider Grid.Column="2"
+                                                    Style="{StaticResource MonochromeSliderStyle}"
+                                                    Minimum="0"
+                                                    Maximum="100"
+                                                    TickFrequency="1"
+                                                    IsSnapToTickEnabled="True"
+                                                    IsEnabled="{Binding SoundAlertEnabled}"
+                                                    Value="{Binding NotificationVolumePercent, Mode=TwoWay}" />
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
+                            </Popup>
+                        </Grid>
+
                         <Button Style="{StaticResource HeaderIconButtonStyle}"
                                 Command="{Binding OpenSettingsCommand}"
                                 ToolTip="{Binding Loc[Header_SettingsTooltip]}"
@@ -582,7 +725,7 @@
                             </Grid>
 
                             <!-- Alert position customization -->
-                            <Grid Margin="0,0,0,22">
+                            <Grid Margin="0,0,0,18">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="170" />
@@ -598,9 +741,24 @@
                                           SelectedValue="{Binding OverlayPosition, Mode=TwoWay}"
                                           DisplayMemberPath="Label" />
                             </Grid>
+
+                            <Grid Margin="0,0,0,22">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
+                                    <TextBlock Text="{Binding Loc[Settings_KeepOverlayUntilSoundEnds]}" Style="{StaticResource OptionTitleStyle}" />
+                                    <TextBlock Text="{Binding Loc[Settings_KeepOverlayUntilSoundEndsHint]}" Style="{StaticResource OptionDescriptionStyle}" />
+                                </StackPanel>
+                                <CheckBox Grid.Column="1"
+                                          Style="{StaticResource MonochromeToggleStyle}"
+                                          VerticalAlignment="Center"
+                                          IsChecked="{Binding KeepOverlayUntilSoundEnds, Mode=TwoWay}" />
+                            </Grid>
                         </StackPanel>
 
-                        <!-- Sound alert toggle + preset/custom picker -->
+                        <!-- Sound alert toggle + volume + preset/custom picker -->
                         <Grid Margin="0,0,0,16">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
@@ -627,6 +785,16 @@
                                     </Style.Triggers>
                                 </Style>
                             </StackPanel.Style>
+
+                            <controls:SettingSliderControl Margin="0,0,0,18"
+                                                           Title="{Binding Loc[Settings_NotificationVolume]}"
+                                                           Description="{Binding Loc[Settings_NotificationVolumeHint]}"
+                                                           ValueDisplay="{Binding NotificationVolumeDisplay}"
+                                                           Minimum="0"
+                                                           Maximum="100"
+                                                           TickFrequency="1"
+                                                           TickLabels="0%,25%,50%,75%,100%"
+                                                           Value="{Binding NotificationVolumePercent, Mode=TwoWay}" />
 
                             <TextBlock Text="{Binding Loc[Settings_SoundPreset]}" Style="{StaticResource OptionTitleStyle}" Margin="0,0,0,10" />
                             <Grid>
@@ -799,12 +967,32 @@
                                                Foreground="{StaticResource TextTertiaryBrush}"
                                                FontSize="11.5"
                                                VerticalAlignment="Center" />
-                                    <Button HorizontalAlignment="Right"
-                                            Style="{StaticResource SecondaryButtonStyle}"
-                                            Padding="12,5"
-                                            FontSize="11.5"
-                                            Content="{Binding Loc[About_GitHub]}"
-                                            Click="OnOpenGitHubClicked" />
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                        <Button Command="{Binding CheckForUpdatesCommand}"
+                                                Content="{Binding UpdateButtonLabel}"
+                                                Padding="12,5"
+                                                FontSize="11.5"
+                                                Margin="0,0,8,0">
+                                            <Button.Style>
+                                                <Style TargetType="Button" BasedOn="{StaticResource SecondaryButtonStyle}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsUpdateAvailable}" Value="True">
+                                                            <Setter Property="Background" Value="{StaticResource AccentWhiteBrush}" />
+                                                            <Setter Property="Foreground" Value="{StaticResource WindowBgBrush}" />
+                                                            <Setter Property="BorderThickness" Value="0" />
+                                                            <Setter Property="FontWeight" Value="SemiBold" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Button.Style>
+                                        </Button>
+
+                                        <Button Style="{StaticResource SecondaryButtonStyle}"
+                                                Padding="12,5"
+                                                FontSize="11.5"
+                                                Content="{Binding Loc[About_GitHub]}"
+                                                Click="OnOpenGitHubClicked" />
+                                    </StackPanel>
                                 </Grid>
                             </StackPanel>
                         </Border>

@@ -32,9 +32,11 @@ public sealed class WpfOverlayIntegrationTests
 
     private sealed class SilentSoundBackend : ISoundPlayerBackend
     {
-        public void PlayWav(byte[] wavBytes) { }
-        public void PlayFile(string filePath) { }
-        public void PlayFallback() { }
+        public void PlayWav(byte[] wavBytes, float volume, Action? onFinished = null) => onFinished?.Invoke();
+        public void PlayFile(string filePath, float volume, Action? onFinished = null) => onFinished?.Invoke();
+        public void PlayFallback(Action? onFinished = null) => onFinished?.Invoke();
+        public void SetLiveVolume(float volume) { }
+        public void FadeOutAndStop() { }
     }
 
     private sealed class NullStartupStore : IStartupRegistryStore

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Threading;
 using Silencer.Services;
@@ -65,8 +66,13 @@ public partial class App : Application
 
         _trayIcon = new TrayIconService(localization);
 
-        _viewModel.AlertVisualRequested += (_, args) => _overlayWindow?.ShowAlert(args.PulseEnabled, args.Position);
+        _viewModel.AlertVisualRequested += (_, args) =>
+            _overlayWindow?.ShowAlert(args.PulseEnabled, args.Position, args.HoldUntilSoundEnds);
+        _viewModel.SoundPlaybackFinished += (_, _) => _overlayWindow?.NotifySoundFinished();
+        _viewModel.OpenReleasePageRequested += (_, url) => OpenExternalUrl(url);
         _viewModel.StateChanged += (_, _) => SyncTrayState();
+
+        _overlayWindow.FadeOutStarting += (_, _) => _viewModel?.NotifyOverlayFadingOut();
 
         _mainWindow.HideToTrayRequested += (_, _) => HideMainWindowToTray();
         _mainWindow.ExitRequested += (_, _) => Shutdown();
@@ -79,6 +85,9 @@ public partial class App : Application
 
         _mainWindow.Show();
         SyncTrayState();
+
+        // Quiet background update check shortly after launch
+        _ = Task.Delay(2000).ContinueWith(_ => _viewModel?.CheckForUpdatesAsync(isBackground: true));
     }
 
     private void StartActivationListener()
@@ -160,6 +169,18 @@ public partial class App : Application
 
         bool isVisible = _mainWindow.IsVisible && _mainWindow.WindowState != WindowState.Minimized;
         _trayIcon.UpdateState(isVisible, _viewModel.IsPaused, _viewModel.IsAlertActive);
+    }
+
+    private static void OpenExternalUrl(string url)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+        }
+        catch
+        {
+            // Ignore shell open failures if no default browser is configured.
+        }
     }
 
     protected override void OnExit(ExitEventArgs e)

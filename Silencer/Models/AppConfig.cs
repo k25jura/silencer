@@ -34,6 +34,10 @@ public sealed class AppConfig
     public const double MaxCooldownSeconds = 5.0;
     public const double DefaultCooldownSeconds = 3.0;
 
+    public const double MinNotificationVolume = 0.0;
+    public const double MaxNotificationVolume = 1.0;
+    public const double DefaultNotificationVolume = 0.7;
+
     public const string DefaultLanguage = "en";
 
     public string? DeviceId { get; set; }
@@ -44,8 +48,10 @@ public sealed class AppConfig
     public bool MinimizeToTray { get; set; } = true;
     public bool OverlayEnabled { get; set; } = true;
     public bool OverlayPulseEnabled { get; set; } = true;
+    public bool KeepOverlayUntilSoundEnds { get; set; }
     public OverlayPosition OverlayPosition { get; set; } = OverlayPosition.TopCenter;
     public AlertSoundPreset SoundPreset { get; set; } = AlertSoundPreset.SoftChime;
+    public double NotificationVolume { get; set; } = DefaultNotificationVolume;
     public string? CustomSoundPath { get; set; }
     public string Language { get; set; } = DefaultLanguage;
 
@@ -60,6 +66,10 @@ public sealed class AppConfig
         var cooldown = double.IsFinite(CooldownSeconds)
             ? Math.Clamp(CooldownSeconds, MinCooldownSeconds, MaxCooldownSeconds)
             : DefaultCooldownSeconds;
+
+        var volume = double.IsFinite(NotificationVolume)
+            ? Math.Clamp(NotificationVolume, MinNotificationVolume, MaxNotificationVolume)
+            : DefaultNotificationVolume;
 
         var lang = NormalizeLanguage(Language);
         var deviceId = string.IsNullOrWhiteSpace(DeviceId) ? null : DeviceId.Trim();
@@ -77,8 +87,10 @@ public sealed class AppConfig
             MinimizeToTray = MinimizeToTray,
             OverlayEnabled = OverlayEnabled,
             OverlayPulseEnabled = OverlayPulseEnabled,
+            KeepOverlayUntilSoundEnds = KeepOverlayUntilSoundEnds,
             OverlayPosition = overlayPos,
             SoundPreset = soundPreset,
+            NotificationVolume = Math.Round(volume, 2),
             CustomSoundPath = customSound,
             Language = lang
         };

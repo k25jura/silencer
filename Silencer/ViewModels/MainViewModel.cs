@@ -22,10 +22,14 @@ public sealed record LocalizedChoice<T>(T Value, string Label)
     public override string ToString() => Label;
 }
 
-public sealed class OverlayAlertEventArgs(bool pulseEnabled, OverlayPosition position) : EventArgs
+public sealed class OverlayAlertEventArgs(
+    bool pulseEnabled,
+    OverlayPosition position,
+    bool holdUntilSoundEnds) : EventArgs
 {
     public bool PulseEnabled { get; } = pulseEnabled;
     public OverlayPosition Position { get; } = position;
+    public bool HoldUntilSoundEnds { get; } = holdUntilSoundEnds;
 }
 
 public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
@@ -40,6 +44,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private readonly ConfigService _configService;
     private readonly LocalizationService _loc;
     private readonly IStartupService _startupService;
+    private readonly IUpdateCheckService _updateCheckService;
     private readonly Action<Action> _uiInvoke;
     private readonly System.Threading.Timer _saveDebounceTimer;
     private readonly System.Threading.Timer _calibrationTimer;
@@ -70,14 +75,20 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private double _cooldownSeconds = AppConfig.DefaultCooldownSeconds;
     private bool _soundAlertEnabled = true;
     private AlertSoundPreset _soundPreset = AlertSoundPreset.SoftChime;
+    private double _notificationVolume = AppConfig.DefaultNotificationVolume;
     private string? _customSoundPath;
     private bool _minimizeToTray = true;
     private bool _overlayEnabled = true;
     private bool _overlayPulseEnabled = true;
+    private bool _keepOverlayUntilSoundEnds;
     private OverlayPosition _overlayPosition = OverlayPosition.TopCenter;
     private bool _startWithWindows;
     private bool _isMonitoring;
     private AudioMonitorErrorKind _errorKind = AudioMonitorErrorKind.None;
+
+    private UpdateCheckStatus _updateStatus = UpdateCheckStatus.Idle;
+    private string? _latestReleaseVersion;
+    private string _latestReleaseUrl = UpdateCheckService.ReleasesPageUrl;
 
     private CalibrationPhase _calibrationPhase = CalibrationPhase.Idle;
     private double _calibrationPhaseElapsedMs;
@@ -86,6 +97,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     public event PropertyChangedEventHandler? PropertyChanged;
     public event EventHandler<OverlayAlertEventArgs>? AlertVisualRequested;
+    public event EventHandler? SoundPlaybackFinished;
+    public event EventHandler<string>? OpenReleasePageRequested;
     public event EventHandler<double>? VolumeSampleRecorded;
     public event EventHandler? StateChanged;
 
@@ -95,7 +108,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         ConfigService configService,
         LocalizationService localization,
         Action<Action> uiInvoke,
-        IStartupService? startupService = null)
+        IStartupService? startupService = null,
+        IUpdateCheckService? updateCheckService = null)
     {
         _audioMonitor = audioMonitor ?? throw new ArgumentNullException(nameof(audioMonitor));
         _soundAlert = soundAlert ?? throw new ArgumentNullException(nameof(soundAlert));
@@ -103,6 +117,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _loc = localization ?? throw new ArgumentNullException(nameof(localization));
         _uiInvoke = uiInvoke ?? throw new ArgumentNullException(nameof(uiInvoke));
         _startupService = startupService ?? new StartupService();
+        _updateCheckService = updateCheckService ?? new UpdateCheckService();
 
         var version = Assembly.GetExecutingAssembly().GetName().Version;
         AppVersion = version is null ? "v1.0.0" : $"v{version.Major}.{version.Minor}.{version.Build}";
@@ -139,6 +154,9 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         CancelCalibrationCommand = new RelayCommand(CancelCalibration);
         ApplyCalibrationCommand = new RelayCommand(ApplyCalibration, () => _calibrationResult is not null);
         ResetDefaultsCommand = new RelayCommand(ExecuteResetDefaults);
+        CheckForUpdatesCommand = new RelayCommand(ExecuteUpdateAction);
+        OpenUpdateReleaseCommand = new RelayCommand(() => OpenReleasePageRequested?.Invoke(this, _latestReleaseUrl));
+        ToggleMuteNotificationCommand = new RelayCommand(ExecuteToggleMuteNotification);
 
         LoadConfig();
         _startWithWindows = _startupService.IsEnabled();
@@ -148,6 +166,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _audioMonitor.LoudThresholdSustained += OnLoudThresholdSustained;
         _audioMonitor.DevicesChanged += OnDevicesChanged;
         _audioMonitor.MonitorError += OnMonitorError;
+        _soundAlert.PlaybackFinished += OnSoundPlaybackFinished;
         _loc.LanguageChanged += OnLanguageChanged;
 
         RefreshDevices();
@@ -174,6 +193,9 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public ICommand CancelCalibrationCommand { get; }
     public RelayCommand ApplyCalibrationCommand { get; }
     public ICommand ResetDefaultsCommand { get; }
+    public ICommand CheckForUpdatesCommand { get; }
+    public ICommand OpenUpdateReleaseCommand { get; }
+    public ICommand ToggleMuteNotificationCommand { get; }
 
     public AppPage CurrentPage
     {
@@ -408,9 +430,85 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             _soundAlertEnabled = value;
             _soundAlert.IsEnabled = value;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(IsNotificationMuted));
             ScheduleSave();
         }
     }
+
+    public int NotificationVolumePercent
+    {
+        get => (int)Math.Round(_notificationVolume * 100.0);
+        set
+        {
+            int clampedPct = Math.Clamp(value, 0, 100);
+            double next = clampedPct / 100.0;
+            if (Math.Abs(_notificationVolume - next) < 0.005)
+            {
+                return;
+            }
+
+            _notificationVolume = next;
+            _soundAlert.NotificationVolume = next;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(NotificationVolumeDisplay));
+            OnPropertyChanged(nameof(IsNotificationMuted));
+            ScheduleSave();
+        }
+    }
+
+    public string NotificationVolumeDisplay => $"{NotificationVolumePercent}%";
+
+    public bool IsNotificationMuted => !_soundAlertEnabled || NotificationVolumePercent == 0;
+
+    public bool KeepOverlayUntilSoundEnds
+    {
+        get => _keepOverlayUntilSoundEnds;
+        set
+        {
+            if (_keepOverlayUntilSoundEnds == value)
+            {
+                return;
+            }
+
+            _keepOverlayUntilSoundEnds = value;
+            OnPropertyChanged();
+            ScheduleSave();
+        }
+    }
+
+    public UpdateCheckStatus UpdateStatus
+    {
+        get => _updateStatus;
+        private set
+        {
+            if (_updateStatus == value)
+            {
+                return;
+            }
+
+            _updateStatus = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(IsUpdateAvailable));
+            OnPropertyChanged(nameof(UpdateButtonLabel));
+            OnPropertyChanged(nameof(UpdateHeaderTooltip));
+        }
+    }
+
+    public bool IsUpdateAvailable => _updateStatus == UpdateCheckStatus.UpdateAvailable;
+
+    public string LatestReleaseUrl => _latestReleaseUrl;
+
+    public string UpdateButtonLabel => _updateStatus switch
+    {
+        UpdateCheckStatus.Checking => _loc["About_UpdateChecking"],
+        UpdateCheckStatus.UpToDate => _loc["About_UpdateUpToDate"],
+        UpdateCheckStatus.UpdateAvailable => _loc.Format("About_UpdateAvailable", _latestReleaseVersion ?? string.Empty),
+        UpdateCheckStatus.Failed => _loc["About_UpdateFailed"],
+        _ => _loc["About_CheckUpdates"]
+    };
+
+    public string UpdateHeaderTooltip =>
+        _loc.Format("Header_UpdateTooltip", _latestReleaseVersion ?? string.Empty);
 
     public AlertSoundPreset SoundPreset
     {
@@ -820,9 +918,11 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         CooldownSeconds = defaults.CooldownSeconds;
         SoundAlertEnabled = defaults.SoundAlertEnabled;
         SoundPreset = defaults.SoundPreset;
+        NotificationVolumePercent = (int)Math.Round(defaults.NotificationVolume * 100.0);
         CustomSoundPath = defaults.CustomSoundPath;
         OverlayEnabled = defaults.OverlayEnabled;
         OverlayPulseEnabled = defaults.OverlayPulseEnabled;
+        KeepOverlayUntilSoundEnds = defaults.KeepOverlayUntilSoundEnds;
         OverlayPosition = defaults.OverlayPosition;
         MinimizeToTray = defaults.MinimizeToTray;
         StartWithWindows = false;
@@ -964,13 +1064,78 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     public void ExecuteTestAlert()
     {
-        AlertVisualRequested?.Invoke(this, new OverlayAlertEventArgs(_overlayPulseEnabled, _overlayPosition));
-        _soundAlert.TryPlayAlert(bypassCooldown: true);
+        bool playedSound = _soundAlert.TryPlayAlert(bypassCooldown: true);
+        bool holdForSound = _keepOverlayUntilSoundEnds && playedSound;
+        AlertVisualRequested?.Invoke(this, new OverlayAlertEventArgs(_overlayPulseEnabled, _overlayPosition, holdForSound));
     }
 
     public void ExecutePreviewSound()
     {
         _soundAlert.TryPlayAlert(bypassCooldown: true, forceWhenDisabled: true);
+    }
+
+    public void NotifyOverlayFadingOut()
+    {
+        if (!_keepOverlayUntilSoundEnds)
+        {
+            _soundAlert.FadeOutActivePlayback();
+        }
+    }
+
+    public async Task CheckForUpdatesAsync(bool isBackground = false, CancellationToken cancellationToken = default)
+    {
+        if (_disposed || _updateStatus == UpdateCheckStatus.Checking)
+        {
+            return;
+        }
+
+        if (!isBackground)
+        {
+            _uiInvoke(() => UpdateStatus = UpdateCheckStatus.Checking);
+        }
+
+        var result = await _updateCheckService.CheckForUpdateAsync(cancellationToken).ConfigureAwait(false);
+        if (_disposed)
+        {
+            return;
+        }
+
+        _uiInvoke(() =>
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _latestReleaseVersion = result.LatestVersion;
+            _latestReleaseUrl = result.ReleaseUrl;
+
+            if (isBackground && result.Status != UpdateCheckStatus.UpdateAvailable)
+            {
+                return;
+            }
+
+            UpdateStatus = result.Status;
+            OnPropertyChanged(nameof(LatestReleaseUrl));
+            OnPropertyChanged(nameof(UpdateButtonLabel));
+            OnPropertyChanged(nameof(UpdateHeaderTooltip));
+        });
+    }
+
+    private void ExecuteUpdateAction()
+    {
+        if (IsUpdateAvailable)
+        {
+            OpenReleasePageRequested?.Invoke(this, _latestReleaseUrl);
+            return;
+        }
+
+        _ = CheckForUpdatesAsync(isBackground: false);
+    }
+
+    private void ExecuteToggleMuteNotification()
+    {
+        SoundAlertEnabled = !SoundAlertEnabled;
     }
 
     public void SaveConfigNow()
@@ -987,11 +1152,13 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             SustainDurationMs = _sustainDurationMs,
             SoundAlertEnabled = _soundAlertEnabled,
             SoundPreset = _soundPreset,
+            NotificationVolume = _notificationVolume,
             CustomSoundPath = _customSoundPath,
             CooldownSeconds = _cooldownSeconds,
             MinimizeToTray = _minimizeToTray,
             OverlayEnabled = _overlayEnabled,
             OverlayPulseEnabled = _overlayPulseEnabled,
+            KeepOverlayUntilSoundEnds = _keepOverlayUntilSoundEnds,
             OverlayPosition = _overlayPosition,
             Language = _loc.CurrentLanguage
         });
@@ -1006,17 +1173,20 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _sustainDurationMs = config.SustainDurationMs;
         _soundAlertEnabled = config.SoundAlertEnabled;
         _soundPreset = config.SoundPreset;
+        _notificationVolume = config.NotificationVolume;
         _customSoundPath = config.CustomSoundPath;
         _cooldownSeconds = config.CooldownSeconds;
         _minimizeToTray = config.MinimizeToTray;
         _overlayEnabled = config.OverlayEnabled;
         _overlayPulseEnabled = config.OverlayPulseEnabled;
+        _keepOverlayUntilSoundEnds = config.KeepOverlayUntilSoundEnds;
         _overlayPosition = config.OverlayPosition;
 
         _audioMonitor.ThresholdDb = _thresholdDb;
         _audioMonitor.SustainDurationMs = _sustainDurationMs;
         _soundAlert.IsEnabled = _soundAlertEnabled;
         _soundAlert.SoundPreset = _soundPreset;
+        _soundAlert.NotificationVolume = _notificationVolume;
         _soundAlert.CustomSoundPath = _customSoundPath;
         _soundAlert.CooldownSeconds = _cooldownSeconds;
         _loc.SetLanguage(config.Language);
@@ -1099,19 +1269,36 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             return;
         }
 
-        _soundAlert.TryPlayAlert(bypassCooldown: false);
+        bool playedSound = _soundAlert.TryPlayAlert(bypassCooldown: false);
         if (_overlayEnabled)
         {
             bool pulse = _overlayPulseEnabled;
             var pos = _overlayPosition;
+            bool holdForSound = _keepOverlayUntilSoundEnds && (playedSound || _soundAlert.IsPlaying);
             _uiInvoke(() =>
             {
                 if (!_disposed)
                 {
-                    AlertVisualRequested?.Invoke(this, new OverlayAlertEventArgs(pulse, pos));
+                    AlertVisualRequested?.Invoke(this, new OverlayAlertEventArgs(pulse, pos, holdForSound));
                 }
             });
         }
+    }
+
+    private void OnSoundPlaybackFinished(object? sender, EventArgs e)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _uiInvoke(() =>
+        {
+            if (!_disposed)
+            {
+                SoundPlaybackFinished?.Invoke(this, EventArgs.Empty);
+            }
+        });
     }
 
     private void OnDevicesChanged(object? sender, EventArgs e)
@@ -1183,6 +1370,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             OnPropertyChanged(nameof(CooldownDisplay));
             OnPropertyChanged(nameof(CustomSoundFileName));
             OnPropertyChanged(nameof(ResetButtonLabel));
+            OnPropertyChanged(nameof(UpdateButtonLabel));
+            OnPropertyChanged(nameof(UpdateHeaderTooltip));
             OnPropertyChanged(nameof(PauseButtonLabel));
             OnPropertyChanged(nameof(MeterHeaderTitle));
             OnPropertyChanged(nameof(CalibrationStepBadge));
@@ -1217,6 +1406,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _audioMonitor.LoudThresholdSustained -= OnLoudThresholdSustained;
         _audioMonitor.DevicesChanged -= OnDevicesChanged;
         _audioMonitor.MonitorError -= OnMonitorError;
+        _soundAlert.PlaybackFinished -= OnSoundPlaybackFinished;
         _loc.LanguageChanged -= OnLanguageChanged;
     }
 }

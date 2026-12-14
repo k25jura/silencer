@@ -105,9 +105,19 @@ public sealed class MainViewModelTests : IDisposable
     private sealed class CountingSoundBackend : ISoundPlayerBackend
     {
         public int Plays { get; private set; }
-        public void PlayWav(byte[] wavBytes) => Plays++;
-        public void PlayFile(string filePath) => Plays++;
-        public void PlayFallback() => Plays++;
+        public int FadeOuts { get; private set; }
+        public float LastVolume { get; private set; }
+        public void PlayWav(byte[] wavBytes, float volume, Action? onFinished = null) { Plays++; LastVolume = volume; onFinished?.Invoke(); }
+        public void PlayFile(string filePath, float volume, Action? onFinished = null) { Plays++; LastVolume = volume; onFinished?.Invoke(); }
+        public void PlayFallback(Action? onFinished = null) { Plays++; onFinished?.Invoke(); }
+        public void SetLiveVolume(float volume) => LastVolume = volume;
+        public void FadeOutAndStop() => FadeOuts++;
+    }
+
+    private sealed class StubUpdateChecker(UpdateCheckResult result) : IUpdateCheckService
+    {
+        public Task<UpdateCheckResult> CheckForUpdateAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(result);
     }
 
     private sealed class FakeStartupService : IStartupService
@@ -372,5 +382,51 @@ public sealed class MainViewModelTests : IDisposable
         Assert.Equal(AlertSoundPreset.SoftChime, vm.SoundPreset);
         Assert.False(vm.StartWithWindows);
         Assert.Equal("uk", vm.CurrentLanguage);
+    }
+
+    [Fact]
+    public void NotifyOverlayFadingOut_FadesOutLongAudioUnlessKeepOverlayUntilSoundEndsIsOn()
+    {
+        var configService = new ConfigService(_configPath);
+        var monitor = new FakeAudioMonitor();
+        var backend = new CountingSoundBackend();
+        using var sound = new SoundAlertService(() => TimeSpan.Zero, backend);
+        var loc = new LocalizationService("en");
+
+        using var vm = new MainViewModel(monitor, sound, configService, loc, a => a(), new FakeStartupService());
+
+        vm.KeepOverlayUntilSoundEnds = false;
+        vm.NotifyOverlayFadingOut();
+        Assert.Equal(1, backend.FadeOuts);
+
+        vm.KeepOverlayUntilSoundEnds = true;
+        vm.NotifyOverlayFadingOut();
+        Assert.Equal(1, backend.FadeOuts);
+    }
+
+    [Fact]
+    public async Task CheckForUpdatesAsync_DetectsNewReleaseAndOpensReleasesUrl()
+    {
+        var configService = new ConfigService(_configPath);
+        var monitor = new FakeAudioMonitor();
+        using var sound = new SoundAlertService(() => TimeSpan.Zero, new CountingSoundBackend());
+        var loc = new LocalizationService("en");
+        var checker = new StubUpdateChecker(new UpdateCheckResult(
+            UpdateCheckStatus.UpdateAvailable,
+            "v1.2.0",
+            "https://github.com/k25jura/silencer/releases/tag/v1.2.0"));
+
+        using var vm = new MainViewModel(monitor, sound, configService, loc, a => a(), new FakeStartupService(), checker);
+
+        await vm.CheckForUpdatesAsync(isBackground: true);
+
+        Assert.True(vm.IsUpdateAvailable);
+        Assert.Contains("v1.2.0", vm.UpdateButtonLabel);
+
+        string? openedUrl = null;
+        vm.OpenReleasePageRequested += (_, url) => openedUrl = url;
+        vm.CheckForUpdatesCommand.Execute(null);
+
+        Assert.Equal("https://github.com/k25jura/silencer/releases/tag/v1.2.0", openedUrl);
     }
 }
