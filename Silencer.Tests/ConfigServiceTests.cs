@@ -39,6 +39,9 @@ public sealed class ConfigServiceTests : IDisposable
         Assert.True(config.MinimizeToTray);
         Assert.True(config.OverlayEnabled);
         Assert.True(config.OverlayPulseEnabled);
+        Assert.Equal(OverlayPosition.TopCenter, config.OverlayPosition);
+        Assert.Equal(AlertSoundPreset.SoftChime, config.SoundPreset);
+        Assert.Null(config.CustomSoundPath);
         Assert.Equal("en", config.Language);
     }
 
@@ -56,6 +59,9 @@ public sealed class ConfigServiceTests : IDisposable
             MinimizeToTray = false,
             OverlayEnabled = false,
             OverlayPulseEnabled = false,
+            OverlayPosition = OverlayPosition.BottomRight,
+            SoundPreset = AlertSoundPreset.Custom,
+            CustomSoundPath = @"C:\Sounds\custom.wav",
             Language = "uk"
         };
 
@@ -71,6 +77,9 @@ public sealed class ConfigServiceTests : IDisposable
         Assert.False(loaded.MinimizeToTray);
         Assert.False(loaded.OverlayEnabled);
         Assert.False(loaded.OverlayPulseEnabled);
+        Assert.Equal(OverlayPosition.BottomRight, loaded.OverlayPosition);
+        Assert.Equal(AlertSoundPreset.Custom, loaded.SoundPreset);
+        Assert.Equal(@"C:\Sounds\custom.wav", loaded.CustomSoundPath);
         Assert.Equal("uk", loaded.Language);
     }
 

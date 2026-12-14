@@ -14,13 +14,14 @@ public enum TrayVisualState
 
 public sealed class TrayIconService : IDisposable
 {
+    private const uint CmdToggleWindow = 1001;
+    private const uint CmdTogglePause = 1002;
+    private const uint CmdTestAlert = 1003;
+    private const uint CmdExit = 1004;
+
     private readonly LocalizationService _loc;
     private readonly WinForms.NotifyIcon _notifyIcon;
-    private readonly WinForms.ContextMenuStrip _menu;
-    private readonly WinForms.ToolStripMenuItem _toggleWindowItem;
-    private readonly WinForms.ToolStripMenuItem _togglePauseItem;
-    private readonly WinForms.ToolStripMenuItem _testAlertItem;
-    private readonly WinForms.ToolStripMenuItem _exitItem;
+    private readonly MenuOwnerWindow _menuOwner;
 
     private Icon? _currentIcon;
     private TrayVisualState _visualState = TrayVisualState.Monitoring;
@@ -36,44 +37,19 @@ public sealed class TrayIconService : IDisposable
     public TrayIconService(LocalizationService localization)
     {
         _loc = localization;
+        Win32.EnableNativeDarkMenus();
 
-        _menu = new WinForms.ContextMenuStrip
-        {
-            ShowImageMargin = false,
-            ShowCheckMargin = false,
-            BackColor = Color.FromArgb(0x16, 0x16, 0x16),
-            ForeColor = Color.FromArgb(0xED, 0xED, 0xED),
-            Renderer = new MonochromeMenuRenderer(),
-            Font = new Font("Segoe UI", 9.25f)
-        };
-
-        _toggleWindowItem = CreateMenuItem();
-        _toggleWindowItem.Click += (_, _) => ToggleWindowRequested?.Invoke(this, EventArgs.Empty);
-
-        _togglePauseItem = CreateMenuItem();
-        _togglePauseItem.Click += (_, _) => TogglePauseRequested?.Invoke(this, EventArgs.Empty);
-
-        _testAlertItem = CreateMenuItem();
-        _testAlertItem.Click += (_, _) => TestAlertRequested?.Invoke(this, EventArgs.Empty);
-
-        _exitItem = CreateMenuItem();
-        _exitItem.Click += (_, _) => ExitRequested?.Invoke(this, EventArgs.Empty);
-
-        _menu.Items.Add(_toggleWindowItem);
-        _menu.Items.Add(_togglePauseItem);
-        _menu.Items.Add(_testAlertItem);
-        _menu.Items.Add(new WinForms.ToolStripSeparator());
-        _menu.Items.Add(_exitItem);
+        _menuOwner = new MenuOwnerWindow();
 
         _notifyIcon = new WinForms.NotifyIcon
         {
-            ContextMenuStrip = _menu,
             Visible = true
         };
         _notifyIcon.DoubleClick += (_, _) => ToggleWindowRequested?.Invoke(this, EventArgs.Empty);
+        _notifyIcon.MouseUp += OnNotifyIconMouseUp;
 
         ApplyIcon(TrayVisualState.Monitoring);
-        RefreshStrings();
+        RefreshTooltip();
         _loc.LanguageChanged += OnLanguageChanged;
     }
 
@@ -98,25 +74,82 @@ public sealed class TrayIconService : IDisposable
             ApplyIcon(nextVisual);
         }
 
-        RefreshStrings();
+        RefreshTooltip();
+    }
+
+    private void OnNotifyIconMouseUp(object? sender, WinForms.MouseEventArgs e)
+    {
+        if (_disposed || e.Button != WinForms.MouseButtons.Right)
+        {
+            return;
+        }
+
+        ShowNativeContextMenu();
+    }
+
+    private void ShowNativeContextMenu()
+    {
+        IntPtr hMenu = Win32.CreatePopupMenu();
+        if (hMenu == IntPtr.Zero)
+        {
+            return;
+        }
+
+        int commandId;
+        try
+        {
+            Win32.AppendMenu(hMenu, Win32.MF_STRING, (UIntPtr)CmdToggleWindow, _isWindowVisible ? _loc["Tray_Hide"] : _loc["Tray_Show"]);
+            Win32.AppendMenu(hMenu, Win32.MF_STRING, (UIntPtr)CmdTogglePause, _isPaused ? _loc["Tray_Resume"] : _loc["Tray_Pause"]);
+            Win32.AppendMenu(hMenu, Win32.MF_STRING, (UIntPtr)CmdTestAlert, _loc["Tray_TestAlert"]);
+            Win32.AppendMenu(hMenu, Win32.MF_SEPARATOR, UIntPtr.Zero, null);
+            Win32.AppendMenu(hMenu, Win32.MF_STRING, (UIntPtr)CmdExit, _loc["Tray_Exit"]);
+
+            Win32.GetCursorPos(out var pt);
+            Win32.SetForegroundWindow(_menuOwner.Handle);
+
+            commandId = Win32.TrackPopupMenuEx(
+                hMenu,
+                Win32.TPM_LEFTALIGN | Win32.TPM_RIGHTBUTTON | Win32.TPM_RETURNCMD | Win32.TPM_NONOTIFY,
+                pt.X,
+                pt.Y,
+                _menuOwner.Handle,
+                IntPtr.Zero);
+
+            Win32.PostMessage(_menuOwner.Handle, Win32.WM_NULL, IntPtr.Zero, IntPtr.Zero);
+        }
+        finally
+        {
+            Win32.DestroyMenu(hMenu);
+        }
+
+        switch ((uint)commandId)
+        {
+            case CmdToggleWindow:
+                ToggleWindowRequested?.Invoke(this, EventArgs.Empty);
+                break;
+            case CmdTogglePause:
+                TogglePauseRequested?.Invoke(this, EventArgs.Empty);
+                break;
+            case CmdTestAlert:
+                TestAlertRequested?.Invoke(this, EventArgs.Empty);
+                break;
+            case CmdExit:
+                ExitRequested?.Invoke(this, EventArgs.Empty);
+                break;
+        }
     }
 
     private void OnLanguageChanged(object? sender, string e)
     {
-        RefreshStrings();
+        RefreshTooltip();
     }
 
-    private void RefreshStrings()
+    private void RefreshTooltip()
     {
         if (_disposed)
         {
             return;
         }
-
-        _toggleWindowItem.Text = _isWindowVisible ? _loc["Tray_Hide"] : _loc["Tray_Show"];
-        _togglePauseItem.Text = _isPaused ? _loc["Tray_Resume"] : _loc["Tray_Pause"];
-        _testAlertItem.Text = _loc["Tray_TestAlert"];
-        _exitItem.Text = _loc["Tray_Exit"];
 
         var tooltip = _isPaused ? _loc["Tray_TooltipPaused"] : _loc["Tray_TooltipActive"];
         _notifyIcon.Text = tooltip.Length > 63 ? tooltip[..63] : tooltip;
@@ -159,7 +192,6 @@ public sealed class TrayIconService : IDisposable
             };
 
             using var barBrush = new SolidBrush(barColor);
-            // Minimalist 3-bar level glyph
             FillRoundedBar(g, barBrush, 7, 13, 4, 12);
             FillRoundedBar(g, barBrush, 14, 7, 4, 18);
             FillRoundedBar(g, barBrush, 21, 11, 4, 14);
@@ -195,15 +227,6 @@ public sealed class TrayIconService : IDisposable
         return path;
     }
 
-    private static WinForms.ToolStripMenuItem CreateMenuItem()
-    {
-        return new WinForms.ToolStripMenuItem
-        {
-            ForeColor = Color.FromArgb(0xED, 0xED, 0xED),
-            Padding = new WinForms.Padding(6, 4, 12, 4)
-        };
-    }
-
     public void Dispose()
     {
         if (_disposed)
@@ -213,46 +236,21 @@ public sealed class TrayIconService : IDisposable
 
         _disposed = true;
         _loc.LanguageChanged -= OnLanguageChanged;
+        _notifyIcon.MouseUp -= OnNotifyIconMouseUp;
         _notifyIcon.Visible = false;
         _notifyIcon.Dispose();
-        _menu.Dispose();
+        _menuOwner.DestroyHandle();
         _currentIcon?.Dispose();
     }
 
-    private sealed class MonochromeMenuRenderer : WinForms.ToolStripProfessionalRenderer
+    private sealed class MenuOwnerWindow : WinForms.NativeWindow
     {
-        public MonochromeMenuRenderer() : base(new MonochromeColorTable())
+        public MenuOwnerWindow()
         {
+            CreateHandle(new WinForms.CreateParams
+            {
+                Caption = "SilencerTrayOwner"
+            });
         }
-
-        protected override void OnRenderItemText(WinForms.ToolStripItemTextRenderEventArgs e)
-        {
-            e.TextColor = Color.FromArgb(0xED, 0xED, 0xED);
-            base.OnRenderItemText(e);
-        }
-
-        protected override void OnRenderSeparator(WinForms.ToolStripSeparatorRenderEventArgs e)
-        {
-            using var pen = new Pen(Color.FromArgb(0x26, 0x26, 0x26));
-            int y = e.Item.Height / 2;
-            e.Graphics.DrawLine(pen, 6, y, e.Item.Width - 6, y);
-        }
-    }
-
-    private sealed class MonochromeColorTable : WinForms.ProfessionalColorTable
-    {
-        private static readonly Color Bg = Color.FromArgb(0x16, 0x16, 0x16);
-        private static readonly Color Hover = Color.FromArgb(0x24, 0x24, 0x24);
-        private static readonly Color Border = Color.FromArgb(0x2C, 0x2C, 0x2C);
-
-        public override Color ToolStripDropDownBackground => Bg;
-        public override Color MenuBorder => Border;
-        public override Color MenuItemBorder => Hover;
-        public override Color MenuItemSelected => Hover;
-        public override Color MenuItemSelectedGradientBegin => Hover;
-        public override Color MenuItemSelectedGradientEnd => Hover;
-        public override Color ImageMarginGradientBegin => Bg;
-        public override Color ImageMarginGradientMiddle => Bg;
-        public override Color ImageMarginGradientEnd => Bg;
     }
 }

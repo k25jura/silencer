@@ -106,6 +106,7 @@ public sealed class MainViewModelTests : IDisposable
     {
         public int Plays { get; private set; }
         public void PlayWav(byte[] wavBytes) => Plays++;
+        public void PlayFile(string filePath) => Plays++;
         public void PlayFallback() => Plays++;
     }
 
@@ -318,5 +319,58 @@ public sealed class MainViewModelTests : IDisposable
         Assert.True(vm.IsHomePage);
         Assert.Equal(expectedThreshold, vm.ThresholdDb);
         Assert.Equal(expectedSustain, vm.SustainDurationMs);
+    }
+
+    [Fact]
+    public void CalibrationCancel_ReturnsToPreviousSettingsPageWhenOpenedFromSettings()
+    {
+        var configService = new ConfigService(_configPath);
+        var monitor = new FakeAudioMonitor();
+        using var sound = new SoundAlertService(() => TimeSpan.Zero, new CountingSoundBackend());
+        var loc = new LocalizationService("en");
+
+        using var vm = new MainViewModel(monitor, sound, configService, loc, a => a(), new FakeStartupService());
+
+        vm.OpenSettingsCommand.Execute(null);
+        Assert.True(vm.IsSettingsPage);
+
+        vm.OpenCalibrationCommand.Execute(null);
+        Assert.True(vm.IsCalibrationPage);
+
+        vm.CancelCalibrationCommand.Execute(null);
+        Assert.True(vm.IsSettingsPage);
+    }
+
+    [Fact]
+    public void ResetDefaultsCommand_RequiresTwoClickConfirmationAndRestoresDefaults()
+    {
+        var configService = new ConfigService(_configPath);
+        var monitor = new FakeAudioMonitor();
+        var startup = new FakeStartupService { Enabled = true };
+        using var sound = new SoundAlertService(() => TimeSpan.Zero, new CountingSoundBackend());
+        var loc = new LocalizationService("en");
+
+        using var vm = new MainViewModel(monitor, sound, configService, loc, a => a(), startup);
+        vm.CurrentLanguage = "uk";
+        vm.ThresholdDb = -8.0;
+        vm.SustainDurationMs = 450;
+        vm.OverlayPosition = OverlayPosition.BottomLeft;
+        vm.SoundPreset = AlertSoundPreset.LowPulse;
+        vm.StartWithWindows = true;
+
+        // First click only arms confirmation
+        vm.ResetDefaultsCommand.Execute(null);
+        Assert.True(vm.IsResetConfirmationPending);
+        Assert.Equal(-8.0, vm.ThresholdDb);
+
+        // Second click executes reset while preserving language
+        vm.ResetDefaultsCommand.Execute(null);
+        Assert.False(vm.IsResetConfirmationPending);
+        Assert.Equal(AppConfig.DefaultThresholdDb, vm.ThresholdDb);
+        Assert.Equal(AppConfig.DefaultSustainMs, vm.SustainDurationMs);
+        Assert.Equal(OverlayPosition.TopCenter, vm.OverlayPosition);
+        Assert.Equal(AlertSoundPreset.SoftChime, vm.SoundPreset);
+        Assert.False(vm.StartWithWindows);
+        Assert.Equal("uk", vm.CurrentLanguage);
     }
 }

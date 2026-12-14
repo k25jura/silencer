@@ -1,8 +1,8 @@
 using System.Windows;
 using System.Windows.Interop;
-using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
+using Silencer.Models;
 using Silencer.Native;
 using Silencer.Services;
 using WinForms = System.Windows.Forms;
@@ -11,7 +11,7 @@ namespace Silencer.Views;
 
 public partial class OverlayWindow : Window
 {
-    private static readonly TimeSpan HoldDuration = TimeSpan.FromMilliseconds(1900);
+    private static readonly TimeSpan HoldDuration = TimeSpan.FromMilliseconds(2000);
     private static readonly Duration FadeInDuration = new(TimeSpan.FromMilliseconds(220));
     private static readonly Duration FadeOutDuration = new(TimeSpan.FromMilliseconds(460));
     private static readonly Duration PulseHalfCycle = new(TimeSpan.FromMilliseconds(580));
@@ -41,7 +41,7 @@ public partial class OverlayWindow : Window
         }
     }
 
-    public void ShowAlert(bool pulseEnabled = true)
+    public void ShowAlert(bool pulseEnabled = true, OverlayPosition position = OverlayPosition.TopCenter)
     {
         if (_isClosing)
         {
@@ -51,17 +51,17 @@ public partial class OverlayWindow : Window
         _displayGeneration++;
         _holdTimer.Stop();
 
-        PositionOnActiveMonitor();
+        PositionOnActiveMonitor(position);
 
-        bool wasVisible = IsVisible;
-        if (!wasVisible)
+        if (!IsVisible)
         {
             Show();
-            PositionOnActiveMonitor();
+            PositionOnActiveMonitor(position);
         }
 
         Topmost = true;
 
+        // Fade-only transition (no sliding/translating)
         var fadeIn = new DoubleAnimation
         {
             To = 1.0,
@@ -69,18 +69,6 @@ public partial class OverlayWindow : Window
             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
         };
         RootGrid.BeginAnimation(OpacityProperty, fadeIn);
-
-        if (!wasVisible)
-        {
-            var slideIn = new DoubleAnimation
-            {
-                From = -10.0,
-                To = 0.0,
-                Duration = FadeInDuration,
-                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
-            };
-            BannerSlideTransform.BeginAnimation(TranslateTransform.YProperty, slideIn);
-        }
 
         ConfigurePulse(pulseEnabled);
         _holdTimer.Start();
@@ -117,7 +105,7 @@ public partial class OverlayWindow : Window
                 var vignettePulse = new DoubleAnimation
                 {
                     From = 1.0,
-                    To = 0.50,
+                    To = 0.48,
                     Duration = PulseHalfCycle,
                     AutoReverse = true,
                     RepeatBehavior = RepeatBehavior.Forever,
@@ -128,7 +116,7 @@ public partial class OverlayWindow : Window
                 var iconPulse = new DoubleAnimation
                 {
                     From = 1.0,
-                    To = 0.62,
+                    To = 0.60,
                     Duration = PulseHalfCycle,
                     AutoReverse = true,
                     RepeatBehavior = RepeatBehavior.Forever,
@@ -176,8 +164,13 @@ public partial class OverlayWindow : Window
         RootGrid.BeginAnimation(OpacityProperty, fadeOut);
     }
 
-    private void PositionOnActiveMonitor()
+    private void PositionOnActiveMonitor(OverlayPosition position)
     {
+        double topInset = 44.0;
+        double bottomInset = 44.0;
+        double leftInset = 44.0;
+        double rightInset = 44.0;
+
         try
         {
             var screen = WinForms.Screen.FromPoint(WinForms.Cursor.Position);
@@ -190,16 +183,19 @@ public partial class OverlayWindow : Window
                 var transform = source.CompositionTarget.TransformFromDevice;
                 var topLeft = transform.Transform(new Point(bounds.Left, bounds.Top));
                 var bottomRight = transform.Transform(new Point(bounds.Right, bounds.Bottom));
-                var workTop = transform.Transform(new Point(workArea.Left, workArea.Top));
+                var workTopLeft = transform.Transform(new Point(workArea.Left, workArea.Top));
+                var workBottomRight = transform.Transform(new Point(workArea.Right, workArea.Bottom));
 
                 Left = topLeft.X;
                 Top = topLeft.Y;
                 Width = Math.Max(1, bottomRight.X - topLeft.X);
                 Height = Math.Max(1, bottomRight.Y - topLeft.Y);
 
-                // Clear any top-docked taskbar cleanly.
-                double topInset = Math.Max(0.0, workTop.Y - topLeft.Y) + 28.0;
-                WarningBanner.Margin = new Thickness(0, topInset, 0, 0);
+                topInset = Math.Max(0.0, workTopLeft.Y - topLeft.Y) + 36.0;
+                bottomInset = Math.Max(0.0, bottomRight.Y - workBottomRight.Y) + 36.0;
+                leftInset = Math.Max(0.0, workTopLeft.X - topLeft.X) + 44.0;
+                rightInset = Math.Max(0.0, bottomRight.X - workBottomRight.X) + 44.0;
+                ApplyBannerPosition(position, topInset, bottomInset, leftInset, rightInset);
                 return;
             }
         }
@@ -212,6 +208,53 @@ public partial class OverlayWindow : Window
         Top = 0;
         Width = SystemParameters.PrimaryScreenWidth;
         Height = SystemParameters.PrimaryScreenHeight;
-        WarningBanner.Margin = new Thickness(0, 44, 0, 0);
+        ApplyBannerPosition(position, topInset, bottomInset, leftInset, rightInset);
+    }
+
+    private void ApplyBannerPosition(
+        OverlayPosition position,
+        double topInset,
+        double bottomInset,
+        double leftInset,
+        double rightInset)
+    {
+        switch (position)
+        {
+            case OverlayPosition.TopLeft:
+                WarningBanner.HorizontalAlignment = HorizontalAlignment.Left;
+                WarningBanner.VerticalAlignment = VerticalAlignment.Top;
+                WarningBanner.Margin = new Thickness(leftInset, topInset, 0, 0);
+                break;
+            case OverlayPosition.TopRight:
+                WarningBanner.HorizontalAlignment = HorizontalAlignment.Right;
+                WarningBanner.VerticalAlignment = VerticalAlignment.Top;
+                WarningBanner.Margin = new Thickness(0, topInset, rightInset, 0);
+                break;
+            case OverlayPosition.Center:
+                WarningBanner.HorizontalAlignment = HorizontalAlignment.Center;
+                WarningBanner.VerticalAlignment = VerticalAlignment.Center;
+                WarningBanner.Margin = new Thickness(0);
+                break;
+            case OverlayPosition.BottomCenter:
+                WarningBanner.HorizontalAlignment = HorizontalAlignment.Center;
+                WarningBanner.VerticalAlignment = VerticalAlignment.Bottom;
+                WarningBanner.Margin = new Thickness(0, 0, 0, bottomInset);
+                break;
+            case OverlayPosition.BottomLeft:
+                WarningBanner.HorizontalAlignment = HorizontalAlignment.Left;
+                WarningBanner.VerticalAlignment = VerticalAlignment.Bottom;
+                WarningBanner.Margin = new Thickness(leftInset, 0, 0, bottomInset);
+                break;
+            case OverlayPosition.BottomRight:
+                WarningBanner.HorizontalAlignment = HorizontalAlignment.Right;
+                WarningBanner.VerticalAlignment = VerticalAlignment.Bottom;
+                WarningBanner.Margin = new Thickness(0, 0, rightInset, bottomInset);
+                break;
+            default:
+                WarningBanner.HorizontalAlignment = HorizontalAlignment.Center;
+                WarningBanner.VerticalAlignment = VerticalAlignment.Top;
+                WarningBanner.Margin = new Thickness(0, topInset, 0, 0);
+                break;
+        }
     }
 }

@@ -1,5 +1,25 @@
 namespace Silencer.Models;
 
+public enum AlertSoundPreset
+{
+    SoftChime,
+    CrispPing,
+    LowPulse,
+    SystemExclamation,
+    Custom
+}
+
+public enum OverlayPosition
+{
+    TopCenter,
+    TopLeft,
+    TopRight,
+    Center,
+    BottomCenter,
+    BottomLeft,
+    BottomRight
+}
+
 public sealed class AppConfig
 {
     public const double MinThresholdDb = -60.0;
@@ -24,6 +44,9 @@ public sealed class AppConfig
     public bool MinimizeToTray { get; set; } = true;
     public bool OverlayEnabled { get; set; } = true;
     public bool OverlayPulseEnabled { get; set; } = true;
+    public OverlayPosition OverlayPosition { get; set; } = OverlayPosition.TopCenter;
+    public AlertSoundPreset SoundPreset { get; set; } = AlertSoundPreset.SoftChime;
+    public string? CustomSoundPath { get; set; }
     public string Language { get; set; } = DefaultLanguage;
 
     public AppConfig Sanitize()
@@ -40,6 +63,9 @@ public sealed class AppConfig
 
         var lang = NormalizeLanguage(Language);
         var deviceId = string.IsNullOrWhiteSpace(DeviceId) ? null : DeviceId.Trim();
+        var customSound = string.IsNullOrWhiteSpace(CustomSoundPath) ? null : CustomSoundPath.Trim();
+        var soundPreset = Enum.IsDefined(SoundPreset) ? SoundPreset : AlertSoundPreset.SoftChime;
+        var overlayPos = Enum.IsDefined(OverlayPosition) ? OverlayPosition : OverlayPosition.TopCenter;
 
         return new AppConfig
         {
@@ -51,6 +77,9 @@ public sealed class AppConfig
             MinimizeToTray = MinimizeToTray,
             OverlayEnabled = OverlayEnabled,
             OverlayPulseEnabled = OverlayPulseEnabled,
+            OverlayPosition = overlayPos,
+            SoundPreset = soundPreset,
+            CustomSoundPath = customSound,
             Language = lang
         };
     }

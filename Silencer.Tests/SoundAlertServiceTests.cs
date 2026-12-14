@@ -9,8 +9,12 @@ public sealed class SoundAlertServiceTests
     private sealed class FakeSoundBackend : ISoundPlayerBackend
     {
         public int WavPlayCount { get; private set; }
+        public int FilePlayCount { get; private set; }
         public int FallbackPlayCount { get; private set; }
+        public string? LastFilePath { get; private set; }
+        public byte[]? LastWav { get; private set; }
         public bool ThrowOnWav { get; set; }
+        public bool ThrowOnFile { get; set; }
 
         public void PlayWav(byte[] wavBytes)
         {
@@ -18,7 +22,18 @@ public sealed class SoundAlertServiceTests
             {
                 throw new InvalidOperationException("Audio output unavailable");
             }
+            LastWav = wavBytes;
             WavPlayCount++;
+        }
+
+        public void PlayFile(string filePath)
+        {
+            if (ThrowOnFile)
+            {
+                throw new InvalidOperationException("Custom audio unreadable");
+            }
+            LastFilePath = filePath;
+            FilePlayCount++;
         }
 
         public void PlayFallback()
@@ -98,14 +113,43 @@ public sealed class SoundAlertServiceTests
     [Fact]
     public void GenerateSoftChimeWav_ProducesValidPcmWaveHeaderAndAudioData()
     {
-        byte[] wav = SoundAlertService.GenerateSoftChimeWav(sampleRate: 44100);
+        foreach (var wav in new[]
+                 {
+                     SoundAlertService.GenerateSoftChimeWav(44100),
+                     SoundAlertService.GenerateCrispPingWav(44100),
+                     SoundAlertService.GenerateLowPulseWav(44100)
+                 })
+        {
+            Assert.True(wav.Length > 44);
+            Assert.Equal("RIFF", Encoding.ASCII.GetString(wav, 0, 4));
+            Assert.Equal("WAVE", Encoding.ASCII.GetString(wav, 8, 4));
+            Assert.Equal("fmt ", Encoding.ASCII.GetString(wav, 12, 4));
+            Assert.Equal("data", Encoding.ASCII.GetString(wav, 36, 4));
+            Assert.Contains(wav.Skip(44), b => b != 0);
+        }
+    }
 
-        Assert.True(wav.Length > 44);
-        Assert.Equal("RIFF", Encoding.ASCII.GetString(wav, 0, 4));
-        Assert.Equal("WAVE", Encoding.ASCII.GetString(wav, 8, 4));
-        Assert.Equal("fmt ", Encoding.ASCII.GetString(wav, 12, 4));
-        Assert.Equal("data", Encoding.ASCII.GetString(wav, 36, 4));
-        // Must contain actual non-zero audio waveform bytes
-        Assert.Contains(wav.Skip(44), b => b != 0);
+    [Fact]
+    public void TryPlayAlert_RoutesPresetsAndFallsBackWhenCustomFileFails()
+    {
+        var backend = new FakeSoundBackend();
+        using var service = new SoundAlertService(() => TimeSpan.Zero, backend)
+        {
+            IsEnabled = true
+        };
+
+        service.SoundPreset = Models.AlertSoundPreset.SystemExclamation;
+        service.TryPlayAlert(bypassCooldown: true);
+        Assert.Equal(1, backend.FallbackPlayCount);
+
+        service.SoundPreset = Models.AlertSoundPreset.Custom;
+        service.CustomSoundPath = @"C:\sounds\ping.mp3";
+        service.TryPlayAlert(bypassCooldown: true);
+        Assert.Equal(1, backend.FilePlayCount);
+        Assert.Equal(@"C:\sounds\ping.mp3", backend.LastFilePath);
+
+        backend.ThrowOnFile = true;
+        service.TryPlayAlert(bypassCooldown: true);
+        Assert.Equal(1, backend.WavPlayCount);
     }
 }

@@ -42,7 +42,7 @@ public sealed class VolumeGraphControl : FrameworkElement
         Color.FromArgb(0x04, 0xE5, 0x48, 0x4D),
         90.0));
     private static readonly Typeface LabelTypeface = new(
-        new FontFamily("Segoe UI Variable, Segoe UI"),
+        new FontFamily(new Uri("pack://application:,,,/Silencer;component/Assets/Fonts/"), "./#Manrope"),
         FontStyles.Normal,
         FontWeights.Medium,
         FontStretches.Normal);

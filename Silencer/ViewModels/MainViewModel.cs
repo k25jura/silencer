@@ -1,6 +1,8 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
+using System.IO;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Windows.Input;
 using Silencer.Models;
@@ -15,9 +17,15 @@ public enum AppPage
     Calibration
 }
 
-public sealed class OverlayAlertEventArgs(bool pulseEnabled) : EventArgs
+public sealed record LocalizedChoice<T>(T Value, string Label)
+{
+    public override string ToString() => Label;
+}
+
+public sealed class OverlayAlertEventArgs(bool pulseEnabled, OverlayPosition position) : EventArgs
 {
     public bool PulseEnabled { get; } = pulseEnabled;
+    public OverlayPosition Position { get; } = position;
 }
 
 public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
@@ -35,16 +43,22 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private readonly Action<Action> _uiInvoke;
     private readonly System.Threading.Timer _saveDebounceTimer;
     private readonly System.Threading.Timer _calibrationTimer;
+    private readonly System.Threading.Timer _resetConfirmTimer;
     private readonly List<CalibrationSample> _calibrationSamples = [];
 
     private AudioLevelEventArgs? _pendingLevel;
     private int _levelUiDispatchQueued;
     private int _deviceRefreshQueued;
     private bool _suppressDeviceSwitch;
+    private bool _suppressChoiceUpdate;
     private bool _wasPausedBeforeCalibration;
     private bool _disposed;
 
     private AppPage _currentPage = AppPage.Home;
+    private AppPage _calibrationReturnPage = AppPage.Home;
+    private bool _isGraphExpanded;
+    private bool _isResetConfirmationPending;
+
     private AudioDeviceItem? _selectedDevice;
     private string? _preferredDeviceId;
     private double _currentDb = AudioSignalProcessor.MinDb;
@@ -55,9 +69,12 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private int _sustainDurationMs = AppConfig.DefaultSustainMs;
     private double _cooldownSeconds = AppConfig.DefaultCooldownSeconds;
     private bool _soundAlertEnabled = true;
+    private AlertSoundPreset _soundPreset = AlertSoundPreset.SoftChime;
+    private string? _customSoundPath;
     private bool _minimizeToTray = true;
     private bool _overlayEnabled = true;
     private bool _overlayPulseEnabled = true;
+    private OverlayPosition _overlayPosition = OverlayPosition.TopCenter;
     private bool _startWithWindows;
     private bool _isMonitoring;
     private AudioMonitorErrorKind _errorKind = AudioMonitorErrorKind.None;
@@ -87,15 +104,25 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _uiInvoke = uiInvoke ?? throw new ArgumentNullException(nameof(uiInvoke));
         _startupService = startupService ?? new StartupService();
 
+        var version = Assembly.GetExecutingAssembly().GetName().Version;
+        AppVersion = version is null ? "v1.0.0" : $"v{version.Major}.{version.Minor}.{version.Build}";
+
         _saveDebounceTimer = new System.Threading.Timer(_ => SaveConfigNow(), null, Timeout.Infinite, Timeout.Infinite);
         _calibrationTimer = new System.Threading.Timer(
             _ => _uiInvoke(() => TickCalibration(CalibrationTickMs)),
             null,
             Timeout.Infinite,
             Timeout.Infinite);
+        _resetConfirmTimer = new System.Threading.Timer(
+            _ => _uiInvoke(() => IsResetConfirmationPending = false),
+            null,
+            Timeout.Infinite,
+            Timeout.Infinite);
 
         TestAlertCommand = new RelayCommand(ExecuteTestAlert);
+        PreviewSoundCommand = new RelayCommand(ExecutePreviewSound);
         TogglePauseCommand = new RelayCommand(ExecuteTogglePause);
+        ToggleGraphCommand = new RelayCommand(() => IsGraphExpanded = !IsGraphExpanded);
         RefreshDevicesCommand = new RelayCommand(RefreshDevices);
         SelectLanguageCommand = new RelayCommand(param =>
         {
@@ -111,9 +138,11 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         StartCalibrationCommand = new RelayCommand(StartCalibration);
         CancelCalibrationCommand = new RelayCommand(CancelCalibration);
         ApplyCalibrationCommand = new RelayCommand(ApplyCalibration, () => _calibrationResult is not null);
+        ResetDefaultsCommand = new RelayCommand(ExecuteResetDefaults);
 
         LoadConfig();
         _startWithWindows = _startupService.IsEnabled();
+        RebuildLocalizedChoices();
 
         _audioMonitor.LevelUpdated += OnAudioLevelUpdated;
         _audioMonitor.LoudThresholdSustained += OnLoudThresholdSustained;
@@ -126,11 +155,16 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     }
 
     public LocalizationService Loc => _loc;
+    public string AppVersion { get; }
     public IReadOnlyList<LanguageOption> Languages => LocalizationService.SupportedLanguages;
     public ObservableCollection<AudioDeviceItem> Devices { get; } = [];
+    public ObservableCollection<LocalizedChoice<AlertSoundPreset>> SoundPresetChoices { get; } = [];
+    public ObservableCollection<LocalizedChoice<OverlayPosition>> OverlayPositionChoices { get; } = [];
 
     public ICommand TestAlertCommand { get; }
+    public ICommand PreviewSoundCommand { get; }
     public ICommand TogglePauseCommand { get; }
+    public ICommand ToggleGraphCommand { get; }
     public ICommand RefreshDevicesCommand { get; }
     public ICommand SelectLanguageCommand { get; }
     public ICommand OpenSettingsCommand { get; }
@@ -139,6 +173,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public ICommand StartCalibrationCommand { get; }
     public ICommand CancelCalibrationCommand { get; }
     public RelayCommand ApplyCalibrationCommand { get; }
+    public ICommand ResetDefaultsCommand { get; }
 
     public AppPage CurrentPage
     {
@@ -161,6 +196,21 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public bool IsHomePage => _currentPage == AppPage.Home;
     public bool IsSettingsPage => _currentPage == AppPage.Settings;
     public bool IsCalibrationPage => _currentPage == AppPage.Calibration;
+
+    public bool IsGraphExpanded
+    {
+        get => _isGraphExpanded;
+        set
+        {
+            if (_isGraphExpanded == value)
+            {
+                return;
+            }
+
+            _isGraphExpanded = value;
+            OnPropertyChanged();
+        }
+    }
 
     public string CurrentLanguage
     {
@@ -362,6 +412,50 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
+    public AlertSoundPreset SoundPreset
+    {
+        get => _soundPreset;
+        set
+        {
+            if (_suppressChoiceUpdate || _soundPreset == value)
+            {
+                return;
+            }
+
+            _soundPreset = value;
+            _soundAlert.SoundPreset = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(IsCustomSoundSelected));
+            ScheduleSave();
+        }
+    }
+
+    public bool IsCustomSoundSelected => _soundPreset == AlertSoundPreset.Custom;
+
+    public string? CustomSoundPath
+    {
+        get => _customSoundPath;
+        set
+        {
+            var normalized = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+            if (string.Equals(_customSoundPath, normalized, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            _customSoundPath = normalized;
+            _soundAlert.CustomSoundPath = normalized;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(CustomSoundFileName));
+            ScheduleSave();
+        }
+    }
+
+    public string CustomSoundFileName =>
+        string.IsNullOrWhiteSpace(_customSoundPath)
+            ? _loc["Settings_SoundCustomNone"]
+            : Path.GetFileName(_customSoundPath);
+
     public bool OverlayEnabled
     {
         get => _overlayEnabled;
@@ -389,6 +483,22 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             }
 
             _overlayPulseEnabled = value;
+            OnPropertyChanged();
+            ScheduleSave();
+        }
+    }
+
+    public OverlayPosition OverlayPosition
+    {
+        get => _overlayPosition;
+        set
+        {
+            if (_suppressChoiceUpdate || _overlayPosition == value)
+            {
+                return;
+            }
+
+            _overlayPosition = value;
             OnPropertyChanged();
             ScheduleSave();
         }
@@ -433,6 +543,25 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             OnPropertyChanged();
         }
     }
+
+    public bool IsResetConfirmationPending
+    {
+        get => _isResetConfirmationPending;
+        private set
+        {
+            if (_isResetConfirmationPending == value)
+            {
+                return;
+            }
+
+            _isResetConfirmationPending = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(ResetButtonLabel));
+        }
+    }
+
+    public string ResetButtonLabel =>
+        _isResetConfirmationPending ? _loc["Settings_ResetConfirm"] : _loc["Settings_ResetButton"];
 
     public bool IsMonitoring
     {
@@ -586,9 +715,20 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     public void NavigateTo(AppPage page)
     {
-        if (CurrentPage == AppPage.Calibration && page != AppPage.Calibration && IsCalibrationRunning)
+        if (page == AppPage.Calibration && CurrentPage != AppPage.Calibration)
+        {
+            _calibrationReturnPage = CurrentPage;
+            ResetCalibrationToIdle();
+        }
+        else if (CurrentPage == AppPage.Calibration && page != AppPage.Calibration && IsCalibrationRunning)
         {
             StopCalibrationCore(restorePause: true);
+        }
+
+        if (page != AppPage.Settings)
+        {
+            IsResetConfirmationPending = false;
+            _resetConfirmTimer.Change(Timeout.Infinite, Timeout.Infinite);
         }
 
         if (page == AppPage.Settings)
@@ -601,12 +741,18 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             }
         }
 
-        if (page == AppPage.Calibration && CurrentPage != AppPage.Calibration)
+        CurrentPage = page;
+    }
+
+    public void SetCustomSoundFile(string filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath))
         {
-            ResetCalibrationToIdle();
+            return;
         }
 
-        CurrentPage = page;
+        CustomSoundPath = filePath;
+        SoundPreset = AlertSoundPreset.Custom;
     }
 
     public void StartCalibration()
@@ -631,7 +777,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     {
         StopCalibrationCore(restorePause: true);
         ResetCalibrationToIdle();
-        CurrentPage = AppPage.Home;
+        NavigateTo(_calibrationReturnPage);
     }
 
     public void ApplyCalibration()
@@ -647,7 +793,47 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
         _wasPausedBeforeCalibration = false;
         ResetCalibrationToIdle();
-        CurrentPage = AppPage.Home;
+        NavigateTo(_calibrationReturnPage);
+    }
+
+    public void ExecuteResetDefaults()
+    {
+        if (!IsResetConfirmationPending)
+        {
+            IsResetConfirmationPending = true;
+            _resetConfirmTimer.Change(4000, Timeout.Infinite);
+            return;
+        }
+
+        _resetConfirmTimer.Change(Timeout.Infinite, Timeout.Infinite);
+        IsResetConfirmationPending = false;
+        ResetToDefaultsNow();
+    }
+
+    public void ResetToDefaultsNow()
+    {
+        var defaults = new AppConfig { Language = CurrentLanguage }.Sanitize();
+
+        _preferredDeviceId = defaults.DeviceId;
+        ThresholdDb = defaults.ThresholdDb;
+        SustainDurationMs = defaults.SustainDurationMs;
+        CooldownSeconds = defaults.CooldownSeconds;
+        SoundAlertEnabled = defaults.SoundAlertEnabled;
+        SoundPreset = defaults.SoundPreset;
+        CustomSoundPath = defaults.CustomSoundPath;
+        OverlayEnabled = defaults.OverlayEnabled;
+        OverlayPulseEnabled = defaults.OverlayPulseEnabled;
+        OverlayPosition = defaults.OverlayPosition;
+        MinimizeToTray = defaults.MinimizeToTray;
+        StartWithWindows = false;
+
+        RefreshDevices();
+        if (IsMonitoring)
+        {
+            _audioMonitor.SwitchDevice(_preferredDeviceId);
+        }
+
+        SaveConfigNow();
     }
 
     internal void TickCalibration(double deltaMs)
@@ -778,8 +964,13 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     public void ExecuteTestAlert()
     {
-        AlertVisualRequested?.Invoke(this, new OverlayAlertEventArgs(_overlayPulseEnabled));
+        AlertVisualRequested?.Invoke(this, new OverlayAlertEventArgs(_overlayPulseEnabled, _overlayPosition));
         _soundAlert.TryPlayAlert(bypassCooldown: true);
+    }
+
+    public void ExecutePreviewSound()
+    {
+        _soundAlert.TryPlayAlert(bypassCooldown: true, forceWhenDisabled: true);
     }
 
     public void SaveConfigNow()
@@ -795,10 +986,13 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             ThresholdDb = _thresholdDb,
             SustainDurationMs = _sustainDurationMs,
             SoundAlertEnabled = _soundAlertEnabled,
+            SoundPreset = _soundPreset,
+            CustomSoundPath = _customSoundPath,
             CooldownSeconds = _cooldownSeconds,
             MinimizeToTray = _minimizeToTray,
             OverlayEnabled = _overlayEnabled,
             OverlayPulseEnabled = _overlayPulseEnabled,
+            OverlayPosition = _overlayPosition,
             Language = _loc.CurrentLanguage
         });
     }
@@ -811,16 +1005,51 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _thresholdDb = config.ThresholdDb;
         _sustainDurationMs = config.SustainDurationMs;
         _soundAlertEnabled = config.SoundAlertEnabled;
+        _soundPreset = config.SoundPreset;
+        _customSoundPath = config.CustomSoundPath;
         _cooldownSeconds = config.CooldownSeconds;
         _minimizeToTray = config.MinimizeToTray;
         _overlayEnabled = config.OverlayEnabled;
         _overlayPulseEnabled = config.OverlayPulseEnabled;
+        _overlayPosition = config.OverlayPosition;
 
         _audioMonitor.ThresholdDb = _thresholdDb;
         _audioMonitor.SustainDurationMs = _sustainDurationMs;
         _soundAlert.IsEnabled = _soundAlertEnabled;
+        _soundAlert.SoundPreset = _soundPreset;
+        _soundAlert.CustomSoundPath = _customSoundPath;
         _soundAlert.CooldownSeconds = _cooldownSeconds;
         _loc.SetLanguage(config.Language);
+    }
+
+    private void RebuildLocalizedChoices()
+    {
+        _suppressChoiceUpdate = true;
+        try
+        {
+            SoundPresetChoices.Clear();
+            SoundPresetChoices.Add(new LocalizedChoice<AlertSoundPreset>(AlertSoundPreset.SoftChime, _loc["SoundPreset_SoftChime"]));
+            SoundPresetChoices.Add(new LocalizedChoice<AlertSoundPreset>(AlertSoundPreset.CrispPing, _loc["SoundPreset_CrispPing"]));
+            SoundPresetChoices.Add(new LocalizedChoice<AlertSoundPreset>(AlertSoundPreset.LowPulse, _loc["SoundPreset_LowPulse"]));
+            SoundPresetChoices.Add(new LocalizedChoice<AlertSoundPreset>(AlertSoundPreset.SystemExclamation, _loc["SoundPreset_SystemExclamation"]));
+            SoundPresetChoices.Add(new LocalizedChoice<AlertSoundPreset>(AlertSoundPreset.Custom, _loc["SoundPreset_Custom"]));
+
+            OverlayPositionChoices.Clear();
+            OverlayPositionChoices.Add(new LocalizedChoice<OverlayPosition>(OverlayPosition.TopCenter, _loc["OverlayPos_TopCenter"]));
+            OverlayPositionChoices.Add(new LocalizedChoice<OverlayPosition>(OverlayPosition.TopLeft, _loc["OverlayPos_TopLeft"]));
+            OverlayPositionChoices.Add(new LocalizedChoice<OverlayPosition>(OverlayPosition.TopRight, _loc["OverlayPos_TopRight"]));
+            OverlayPositionChoices.Add(new LocalizedChoice<OverlayPosition>(OverlayPosition.Center, _loc["OverlayPos_Center"]));
+            OverlayPositionChoices.Add(new LocalizedChoice<OverlayPosition>(OverlayPosition.BottomCenter, _loc["OverlayPos_BottomCenter"]));
+            OverlayPositionChoices.Add(new LocalizedChoice<OverlayPosition>(OverlayPosition.BottomLeft, _loc["OverlayPos_BottomLeft"]));
+            OverlayPositionChoices.Add(new LocalizedChoice<OverlayPosition>(OverlayPosition.BottomRight, _loc["OverlayPos_BottomRight"]));
+        }
+        finally
+        {
+            _suppressChoiceUpdate = false;
+        }
+
+        OnPropertyChanged(nameof(SoundPreset));
+        OnPropertyChanged(nameof(OverlayPosition));
     }
 
     private void ScheduleSave()
@@ -874,11 +1103,12 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         if (_overlayEnabled)
         {
             bool pulse = _overlayPulseEnabled;
+            var pos = _overlayPosition;
             _uiInvoke(() =>
             {
                 if (!_disposed)
                 {
-                    AlertVisualRequested?.Invoke(this, new OverlayAlertEventArgs(pulse));
+                    AlertVisualRequested?.Invoke(this, new OverlayAlertEventArgs(pulse, pos));
                 }
             });
         }
@@ -942,6 +1172,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             }
 
             RefreshDevices();
+            RebuildLocalizedChoices();
             OnPropertyChanged(nameof(CurrentLanguage));
             OnPropertyChanged(nameof(CurrentLanguageDisplay));
             OnPropertyChanged(nameof(IsEnglish));
@@ -950,6 +1181,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             OnPropertyChanged(nameof(ThresholdDisplay));
             OnPropertyChanged(nameof(SustainDisplay));
             OnPropertyChanged(nameof(CooldownDisplay));
+            OnPropertyChanged(nameof(CustomSoundFileName));
+            OnPropertyChanged(nameof(ResetButtonLabel));
             OnPropertyChanged(nameof(PauseButtonLabel));
             OnPropertyChanged(nameof(MeterHeaderTitle));
             OnPropertyChanged(nameof(CalibrationStepBadge));
@@ -978,6 +1211,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _disposed = true;
         _saveDebounceTimer.Dispose();
         _calibrationTimer.Dispose();
+        _resetConfirmTimer.Dispose();
 
         _audioMonitor.LevelUpdated -= OnAudioLevelUpdated;
         _audioMonitor.LoudThresholdSustained -= OnLoudThresholdSustained;

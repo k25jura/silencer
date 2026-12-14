@@ -22,6 +22,8 @@
     <Using Remove="System.Drawing" />
     <EmbeddedResource Include="Localization\*.json" />
     <Resource Include="Assets\silencer.ico" />
+    <Resource Include="Assets\kjurius-logo.png" />
+    <Resource Include="Assets\Fonts\*.ttf" />
   </ItemGroup>
 
   <ItemGroup>

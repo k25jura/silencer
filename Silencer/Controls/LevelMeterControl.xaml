@@ -5,32 +5,56 @@
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="24" />
-            <RowDefinition Height="16" />
+            <RowDefinition Height="28" />
+            <RowDefinition Height="18" />
         </Grid.RowDefinitions>
 
-        <!-- Pill-rounded meter bar + threshold marker + sustain underline (no outer container box) -->
+        <!-- Hover / drag floating dB value pill for threshold picker -->
+        <Canvas x:Name="BadgeCanvas" Grid.Row="0" IsHitTestVisible="False">
+            <Border x:Name="PickerValueBadge"
+                    Opacity="0"
+                    Background="#202024"
+                    BorderBrush="#38383E"
+                    BorderThickness="1"
+                    CornerRadius="5"
+                    Padding="7,2"
+                    Canvas.Top="1"
+                    Canvas.Left="0">
+                <TextBlock x:Name="PickerValueText"
+                           Text="-18 dBFS"
+                           Foreground="#EDEDED"
+                           FontSize="11"
+                           FontWeight="SemiBold"
+                           Typography.NumeralAlignment="Tabular" />
+            </Border>
+        </Canvas>
+
+        <!-- Discord-style tick lines + pill-rounded meter bar + centered aligned threshold picker -->
         <Grid x:Name="MeterTrackHost"
-              Grid.Row="0"
+              Grid.Row="1"
               Background="Transparent"
               Cursor="Hand"
               MouseLeftButtonDown="OnMeterMouseDown"
               MouseMove="OnMeterMouseMove"
               MouseLeftButtonUp="OnMeterMouseUp">
+
+            <!-- Vertical dB tick lines behind the track (Discord style) -->
+            <Canvas x:Name="TicksCanvas" IsHitTestVisible="False" />
+
+            <!-- Pill-rounded progress bar -->
             <Border x:Name="TrackBorder"
                     Height="12"
                     VerticalAlignment="Center"
-                    Background="#1B1B1E"
+                    Background="#1B1B1F"
                     CornerRadius="6"
                     ClipToBounds="True">
                 <Grid>
-                    <!-- Rounded live level fill -->
                     <Border x:Name="LevelFillBar"
                             HorizontalAlignment="Left"
                             Width="0"
                             Background="#EDEDED"
                             CornerRadius="6" />
 
-                    <!-- Subtle sustain progress underline -->
                     <Border x:Name="SustainProgressBar"
                             HorizontalAlignment="Left"
                             VerticalAlignment="Bottom"
@@ -42,36 +66,47 @@
                 </Grid>
             </Border>
 
-            <!-- Vertical threshold marker -->
-            <Canvas IsHitTestVisible="False">
-                <Border x:Name="ThresholdMarker"
-                        Width="2"
-                        Height="18"
-                        Canvas.Top="3"
-                        Canvas.Left="0"
-                        Background="#E5484D"
-                        CornerRadius="1" />
-                <Polygon x:Name="ThresholdNotch"
-                         Points="0,0 6,0 3,4"
-                         Canvas.Top="0"
-                         Canvas.Left="0"
-                         Fill="#E5484D" />
+            <!-- Perfectly symmetric aligned threshold picker (arrow + vertical line share exact center) -->
+            <Canvas>
+                <Grid x:Name="ThresholdPicker"
+                      Width="18"
+                      Height="26"
+                      Canvas.Top="1"
+                      Canvas.Left="0"
+                      Background="Transparent"
+                      Cursor="SizeWE"
+                      MouseEnter="OnPickerMouseEnter"
+                      MouseLeave="OnPickerMouseLeave">
+                    <Polygon Points="0,0 8,0 4,5"
+                             Width="8"
+                             Height="5"
+                             HorizontalAlignment="Center"
+                             VerticalAlignment="Top"
+                             Fill="#E5484D" />
+                    <Border Width="2"
+                            Height="20"
+                            Margin="0,4,0,0"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Top"
+                            Background="#E5484D"
+                            CornerRadius="1" />
+                </Grid>
             </Canvas>
         </Grid>
 
-        <!-- Scale ticks (-60 .. 0 dBFS) -->
-        <Grid Grid.Row="1" Margin="0,2,0,0">
+        <!-- Scale labels (-60 .. 0 dBFS) -->
+        <Grid Grid.Row="2" Margin="0,2,0,0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
-            <TextBlock Grid.Column="0" Text="-60" HorizontalAlignment="Left" Foreground="#6E6E73" FontSize="10.5" Typography.NumeralAlignment="Tabular" />
-            <TextBlock Grid.Column="0" Grid.ColumnSpan="2" Text="-45" HorizontalAlignment="Center" Foreground="#6E6E73" FontSize="10.5" Typography.NumeralAlignment="Tabular" />
-            <TextBlock Grid.Column="1" Grid.ColumnSpan="2" Text="-30" HorizontalAlignment="Center" Foreground="#6E6E73" FontSize="10.5" Typography.NumeralAlignment="Tabular" />
-            <TextBlock Grid.Column="2" Grid.ColumnSpan="2" Text="-15" HorizontalAlignment="Center" Foreground="#6E6E73" FontSize="10.5" Typography.NumeralAlignment="Tabular" />
-            <TextBlock Grid.Column="3" Text="0" HorizontalAlignment="Right" Foreground="#6E6E73" FontSize="10.5" Typography.NumeralAlignment="Tabular" />
+            <TextBlock Grid.Column="0" Text="-60" HorizontalAlignment="Left" Foreground="#7A7A82" FontSize="10.5" Typography.NumeralAlignment="Tabular" />
+            <TextBlock Grid.Column="0" Grid.ColumnSpan="2" Text="-45" HorizontalAlignment="Center" Foreground="#7A7A82" FontSize="10.5" Typography.NumeralAlignment="Tabular" />
+            <TextBlock Grid.Column="1" Grid.ColumnSpan="2" Text="-30" HorizontalAlignment="Center" Foreground="#7A7A82" FontSize="10.5" Typography.NumeralAlignment="Tabular" />
+            <TextBlock Grid.Column="2" Grid.ColumnSpan="2" Text="-15" HorizontalAlignment="Center" Foreground="#7A7A82" FontSize="10.5" Typography.NumeralAlignment="Tabular" />
+            <TextBlock Grid.Column="3" Text="0" HorizontalAlignment="Right" Foreground="#7A7A82" FontSize="10.5" Typography.NumeralAlignment="Tabular" />
         </Grid>
     </Grid>
 </UserControl>

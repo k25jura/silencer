@@ -33,6 +33,7 @@ public sealed class WpfOverlayIntegrationTests
     private sealed class SilentSoundBackend : ISoundPlayerBackend
     {
         public void PlayWav(byte[] wavBytes) { }
+        public void PlayFile(string filePath) { }
         public void PlayFallback() { }
     }
 
@@ -114,8 +115,10 @@ public sealed class WpfOverlayIntegrationTests
                     Source = new Uri("pack://application:,,,/Silencer;component/Themes/DarkTheme.xaml", UriKind.Absolute)
                 };
 
+                Assert.True(theme.Contains("AppFontFamily"));
                 Assert.True(theme.Contains("WindowBgBrush"));
                 Assert.True(theme.Contains("PrimaryButtonStyle"));
+                Assert.True(theme.Contains("DangerButtonStyle"));
                 Assert.True(theme.Contains("MonochromeSliderStyle"));
                 Assert.True(theme.Contains("MonochromeComboBoxStyle"));
                 Assert.True(theme.Contains("MonochromeToggleStyle"));
@@ -133,18 +136,35 @@ public sealed class WpfOverlayIntegrationTests
                 IntPtr hwnd = helper.EnsureHandle();
                 Assert.NotEqual(IntPtr.Zero, hwnd);
 
-                // Exercise all three pages and live Ukrainian language switching on real WPF bindings
+                // Exercise all three pages, language switch preserving choices, and graph toggle
                 vm.OpenSettingsCommand.Execute(null);
                 Assert.True(vm.IsSettingsPage);
 
+                vm.SoundPreset = AlertSoundPreset.LowPulse;
+                vm.OverlayPosition = OverlayPosition.BottomRight;
                 vm.SelectLanguageCommand.Execute("uk");
                 Assert.Equal("uk", vm.CurrentLanguage);
+                Assert.Equal(AlertSoundPreset.LowPulse, vm.SoundPreset);
+                Assert.Equal(OverlayPosition.BottomRight, vm.OverlayPosition);
+
+                // Verify embedded Manrope font resolves cleanly with Ukrainian glyphs
+                var fontFamily = (System.Windows.Media.FontFamily)theme["AppFontFamily"];
+                var typeface = new System.Windows.Media.Typeface(fontFamily, FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
+                Assert.True(typeface.TryGetGlyphTypeface(out var glyph));
+                Assert.True(glyph.CharacterToGlyphMap.ContainsKey('Ї'));
 
                 vm.OpenCalibrationCommand.Execute(null);
                 Assert.True(vm.IsCalibrationPage);
 
                 vm.CancelCalibrationCommand.Execute(null);
+                Assert.True(vm.IsSettingsPage);
+
+                vm.OpenHomeCommand.Execute(null);
                 Assert.True(vm.IsHomePage);
+                Assert.False(vm.IsGraphExpanded);
+
+                vm.ToggleGraphCommand.Execute(null);
+                Assert.True(vm.IsGraphExpanded);
 
                 window.Close();
             }

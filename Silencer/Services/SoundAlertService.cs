@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Media;
 using System.Text;
+using NAudio.Wave;
 using Silencer.Models;
 
 namespace Silencer.Services;
@@ -9,6 +10,7 @@ namespace Silencer.Services;
 public interface ISoundPlayerBackend
 {
     void PlayWav(byte[] wavBytes);
+    void PlayFile(string filePath);
     void PlayFallback();
 }
 
@@ -18,6 +20,8 @@ internal sealed class SystemSoundPlayerBackend : ISoundPlayerBackend, IDisposabl
     private SoundPlayer? _player;
     private MemoryStream? _stream;
     private byte[]? _loadedWav;
+    private WaveOutEvent? _customOutput;
+    private AudioFileReader? _customReader;
 
     public void PlayWav(byte[] wavBytes)
     {
@@ -38,15 +42,75 @@ internal sealed class SystemSoundPlayerBackend : ISoundPlayerBackend, IDisposabl
         }
     }
 
+    public void PlayFile(string filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
+        {
+            throw new FileNotFoundException("Custom alert audio file not found.", filePath);
+        }
+
+        lock (_playLock)
+        {
+            StopCustomPlaybackCore();
+
+            var reader = new AudioFileReader(filePath);
+            var output = new WaveOutEvent();
+            output.Init(reader);
+
+            _customReader = reader;
+            _customOutput = output;
+
+            output.PlaybackStopped += (_, _) =>
+            {
+                lock (_playLock)
+                {
+                    if (ReferenceEquals(_customOutput, output))
+                    {
+                        StopCustomPlaybackCore();
+                    }
+                    else
+                    {
+                        output.Dispose();
+                        reader.Dispose();
+                    }
+                }
+            };
+
+            output.Play();
+        }
+    }
+
     public void PlayFallback()
     {
         SystemSounds.Exclamation.Play();
+    }
+
+    private void StopCustomPlaybackCore()
+    {
+        if (_customOutput is not null)
+        {
+            try
+            {
+                _customOutput.Stop();
+            }
+            catch
+            {
+                // Ignore stop failures on disposed or unavailable audio endpoints.
+            }
+
+            _customOutput.Dispose();
+            _customOutput = null;
+        }
+
+        _customReader?.Dispose();
+        _customReader = null;
     }
 
     public void Dispose()
     {
         lock (_playLock)
         {
+            StopCustomPlaybackCore();
             _player?.Dispose();
             _stream?.Dispose();
             _player = null;
@@ -62,7 +126,9 @@ public sealed class SoundAlertService : IDisposable
     private readonly Func<TimeSpan> _clock;
     private readonly ISoundPlayerBackend _backend;
     private readonly bool _ownsBackend;
-    private readonly byte[] _chimeWav;
+    private readonly byte[] _softChimeWav;
+    private readonly byte[] _crispPingWav;
+    private readonly byte[] _lowPulseWav;
 
     private bool _hasPlayed;
     private TimeSpan _lastPlayedAt;
@@ -91,10 +157,16 @@ public sealed class SoundAlertService : IDisposable
             _ownsBackend = true;
         }
 
-        _chimeWav = GenerateSoftChimeWav();
+        _softChimeWav = GenerateSoftChimeWav();
+        _crispPingWav = GenerateCrispPingWav();
+        _lowPulseWav = GenerateLowPulseWav();
     }
 
     public bool IsEnabled { get; set; } = true;
+
+    public AlertSoundPreset SoundPreset { get; set; } = AlertSoundPreset.SoftChime;
+
+    public string? CustomSoundPath { get; set; }
 
     public double CooldownSeconds
     {
@@ -122,11 +194,14 @@ public sealed class SoundAlertService : IDisposable
         }
     }
 
-    public bool TryPlayAlert(bool bypassCooldown = false)
+    public bool TryPlayAlert(bool bypassCooldown = false, bool forceWhenDisabled = false)
     {
+        AlertSoundPreset preset;
+        string? customPath;
+
         lock (_gateLock)
         {
-            if (!IsEnabled)
+            if (!IsEnabled && !forceWhenDisabled)
             {
                 return false;
             }
@@ -139,59 +214,109 @@ public sealed class SoundAlertService : IDisposable
                 return false;
             }
 
-            _lastPlayedAt = now;
-            _hasPlayed = true;
+            if (!forceWhenDisabled)
+            {
+                _lastPlayedAt = now;
+                _hasPlayed = true;
+            }
+
+            preset = SoundPreset;
+            customPath = CustomSoundPath;
         }
 
+        PlaySelectedPreset(preset, customPath);
+        return true;
+    }
+
+    private void PlaySelectedPreset(AlertSoundPreset preset, string? customPath)
+    {
         try
         {
-            _backend.PlayWav(_chimeWav);
+            switch (preset)
+            {
+                case AlertSoundPreset.CrispPing:
+                    _backend.PlayWav(_crispPingWav);
+                    break;
+                case AlertSoundPreset.LowPulse:
+                    _backend.PlayWav(_lowPulseWav);
+                    break;
+                case AlertSoundPreset.SystemExclamation:
+                    _backend.PlayFallback();
+                    break;
+                case AlertSoundPreset.Custom:
+                    if (!string.IsNullOrWhiteSpace(customPath))
+                    {
+                        _backend.PlayFile(customPath);
+                    }
+                    else
+                    {
+                        _backend.PlayWav(_softChimeWav);
+                    }
+                    break;
+                default:
+                    _backend.PlayWav(_softChimeWav);
+                    break;
+            }
         }
         catch
         {
             try
             {
-                _backend.PlayFallback();
+                if (preset == AlertSoundPreset.Custom)
+                {
+                    _backend.PlayWav(_softChimeWav);
+                }
+                else
+                {
+                    _backend.PlayFallback();
+                }
             }
             catch
             {
                 // Suppress audio device errors so alerting never crashes the app.
             }
         }
-
-        return true;
     }
 
-    public static byte[] GenerateSoftChimeWav(int sampleRate = 44100)
+    public static byte[] GenerateSoftChimeWav(int sampleRate = 44100) =>
+        GenerateTwoToneWav(783.99, 587.33, 0.085, 0.115, 0.18, sampleRate);
+
+    public static byte[] GenerateCrispPingWav(int sampleRate = 44100) =>
+        GenerateSingleDecayToneWav(880.0, 0.17, 0.17, sampleRate);
+
+    public static byte[] GenerateLowPulseWav(int sampleRate = 44100) =>
+        GenerateTwoToneWav(329.63, 261.63, 0.095, 0.130, 0.24, sampleRate);
+
+    private static byte[] GenerateSingleDecayToneWav(double freq, double seconds, double amplitude, int sampleRate)
     {
-        // Two gentle descending sine tones (G5 -> D5), low volume, smooth envelope.
-        const double tone1Seconds = 0.085;
-        const double tone2Seconds = 0.115;
-        const double totalSeconds = tone1Seconds + tone2Seconds;
-        const double freq1 = 783.99; // G5
-        const double freq2 = 587.33; // D5
-        const double amplitude = 0.18;
+        int totalSamples = (int)(sampleRate * seconds);
+        var samples = new short[totalSamples];
+        int attackSamples = Math.Max(1, (int)(sampleRate * 0.005));
 
-        int totalSamples = (int)(sampleRate * totalSeconds);
+        for (int i = 0; i < totalSamples; i++)
+        {
+            double t = i / (double)sampleRate;
+            double attack = i < attackSamples ? 0.5 * (1.0 - Math.Cos(Math.PI * i / attackSamples)) : 1.0;
+            double decay = Math.Exp(-t * 18.0);
+            double wave = (Math.Sin(2.0 * Math.PI * freq * t) + 0.25 * Math.Sin(4.0 * Math.PI * freq * t)) * attack * decay;
+            samples[i] = (short)Math.Clamp(Math.Round(wave * amplitude * short.MaxValue), short.MinValue, short.MaxValue);
+        }
+
+        return EncodePcm16MonoWav(samples, sampleRate);
+    }
+
+    private static byte[] GenerateTwoToneWav(
+        double freq1,
+        double freq2,
+        double tone1Seconds,
+        double tone2Seconds,
+        double amplitude,
+        int sampleRate)
+    {
         int tone1Samples = (int)(sampleRate * tone1Seconds);
-        int dataBytes = totalSamples * 2;
-
-        using var ms = new MemoryStream(44 + dataBytes);
-        using var writer = new BinaryWriter(ms, Encoding.ASCII, leaveOpen: true);
-
-        writer.Write(Encoding.ASCII.GetBytes("RIFF"));
-        writer.Write(36 + dataBytes);
-        writer.Write(Encoding.ASCII.GetBytes("WAVE"));
-        writer.Write(Encoding.ASCII.GetBytes("fmt "));
-        writer.Write(16);               // PCM chunk size
-        writer.Write((short)1);         // PCM format
-        writer.Write((short)1);         // Mono
-        writer.Write(sampleRate);       // Sample rate
-        writer.Write(sampleRate * 2);   // Byte rate
-        writer.Write((short)2);         // Block align
-        writer.Write((short)16);        // Bits per sample
-        writer.Write(Encoding.ASCII.GetBytes("data"));
-        writer.Write(dataBytes);
+        int tone2Samples = (int)(sampleRate * tone2Seconds);
+        int totalSamples = tone1Samples + tone2Samples;
+        var samples = new short[totalSamples];
 
         for (int i = 0; i < totalSamples; i++)
         {
@@ -199,20 +324,44 @@ public sealed class SoundAlertService : IDisposable
             if (i < tone1Samples)
             {
                 double t = i / (double)sampleRate;
-                double env = Envelope(i, tone1Samples, sampleRate);
-                sampleValue = Math.Sin(2.0 * Math.PI * freq1 * t) * env;
+                sampleValue = Math.Sin(2.0 * Math.PI * freq1 * t) * Envelope(i, tone1Samples, sampleRate);
             }
             else
             {
                 int localIndex = i - tone1Samples;
-                int tone2Samples = totalSamples - tone1Samples;
                 double t = localIndex / (double)sampleRate;
-                double env = Envelope(localIndex, tone2Samples, sampleRate);
-                sampleValue = Math.Sin(2.0 * Math.PI * freq2 * t) * env;
+                sampleValue = Math.Sin(2.0 * Math.PI * freq2 * t) * Envelope(localIndex, tone2Samples, sampleRate);
             }
 
-            short pcm = (short)Math.Clamp(Math.Round(sampleValue * amplitude * short.MaxValue), short.MinValue, short.MaxValue);
-            writer.Write(pcm);
+            samples[i] = (short)Math.Clamp(Math.Round(sampleValue * amplitude * short.MaxValue), short.MinValue, short.MaxValue);
+        }
+
+        return EncodePcm16MonoWav(samples, sampleRate);
+    }
+
+    private static byte[] EncodePcm16MonoWav(short[] samples, int sampleRate)
+    {
+        int dataBytes = samples.Length * 2;
+        using var ms = new MemoryStream(44 + dataBytes);
+        using var writer = new BinaryWriter(ms, Encoding.ASCII, leaveOpen: true);
+
+        writer.Write(Encoding.ASCII.GetBytes("RIFF"));
+        writer.Write(36 + dataBytes);
+        writer.Write(Encoding.ASCII.GetBytes("WAVE"));
+        writer.Write(Encoding.ASCII.GetBytes("fmt "));
+        writer.Write(16);
+        writer.Write((short)1);
+        writer.Write((short)1);
+        writer.Write(sampleRate);
+        writer.Write(sampleRate * 2);
+        writer.Write((short)2);
+        writer.Write((short)16);
+        writer.Write(Encoding.ASCII.GetBytes("data"));
+        writer.Write(dataBytes);
+
+        for (int i = 0; i < samples.Length; i++)
+        {
+            writer.Write(samples[i]);
         }
 
         writer.Flush();
