@@ -1,0 +1,78 @@
+<UserControl x:Class="Silencer.Controls.LevelMeterControl"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             SnapsToDevicePixels="True">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="24" />
+            <RowDefinition Height="16" />
+        </Grid.RowDefinitions>
+
+        <!-- Meter bar + threshold marker + sustain underline -->
+        <Grid x:Name="MeterTrackHost"
+              Grid.Row="0"
+              Background="Transparent"
+              Cursor="Hand"
+              MouseLeftButtonDown="OnMeterMouseDown"
+              MouseMove="OnMeterMouseMove"
+              MouseLeftButtonUp="OnMeterMouseUp">
+            <!-- Track recessed container -->
+            <Border Height="14"
+                    VerticalAlignment="Center"
+                    Background="#0B0B0B"
+                    BorderBrush="#242424"
+                    BorderThickness="1"
+                    CornerRadius="3"
+                    ClipToBounds="True">
+                <Grid>
+                    <!-- Live smoothed level bar -->
+                    <Border x:Name="LevelFillBar"
+                            HorizontalAlignment="Left"
+                            Width="0"
+                            Background="#D4D4D8"
+                            CornerRadius="2" />
+
+                    <!-- Subtle sustain progress underline inside bottom of track -->
+                    <Border x:Name="SustainProgressBar"
+                            HorizontalAlignment="Left"
+                            VerticalAlignment="Bottom"
+                            Height="2"
+                            Width="0"
+                            Background="#E5484D"
+                            Opacity="0.95" />
+                </Grid>
+            </Border>
+
+            <!-- Vertical threshold marker overlay -->
+            <Canvas IsHitTestVisible="False">
+                <Border x:Name="ThresholdMarker"
+                        Width="2"
+                        Height="20"
+                        Canvas.Top="2"
+                        Canvas.Left="0"
+                        Background="#E5484D"
+                        CornerRadius="1" />
+                <Polygon x:Name="ThresholdNotch"
+                         Points="0,0 6,0 3,4"
+                         Canvas.Top="0"
+                         Canvas.Left="0"
+                         Fill="#E5484D" />
+            </Canvas>
+        </Grid>
+
+        <!-- Scale labels (-60 .. 0 dBFS) -->
+        <Grid Grid.Row="1" Margin="0,2,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0" Text="-60" HorizontalAlignment="Left" Foreground="#6E6E73" FontSize="10" Typography.NumeralAlignment="Tabular" />
+            <TextBlock Grid.Column="0" Grid.ColumnSpan="2" Text="-45" HorizontalAlignment="Center" Foreground="#6E6E73" FontSize="10" Typography.NumeralAlignment="Tabular" />
+            <TextBlock Grid.Column="1" Grid.ColumnSpan="2" Text="-30" HorizontalAlignment="Center" Foreground="#6E6E73" FontSize="10" Typography.NumeralAlignment="Tabular" />
+            <TextBlock Grid.Column="2" Grid.ColumnSpan="2" Text="-15" HorizontalAlignment="Center" Foreground="#6E6E73" FontSize="10" Typography.NumeralAlignment="Tabular" />
+            <TextBlock Grid.Column="3" Text="0" HorizontalAlignment="Right" Foreground="#6E6E73" FontSize="10" Typography.NumeralAlignment="Tabular" />
+        </Grid>
+    </Grid>
+</UserControl>

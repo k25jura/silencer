@@ -1,0 +1,85 @@
+<Window x:Class="Silencer.Views.OverlayWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Silencer Overlay"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        ResizeMode="NoResize"
+        IsHitTestVisible="False"
+        Focusable="False"
+        SnapsToDevicePixels="True">
+    <Grid x:Name="RootGrid" Opacity="0" IsHitTestVisible="False">
+        <!-- Lightweight hardware-accelerated red edge glow (no expensive full-screen blur pass) -->
+        <Border BorderBrush="#B8E5484D" BorderThickness="2" />
+
+        <Rectangle VerticalAlignment="Top" Height="36">
+            <Rectangle.Fill>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                    <GradientStop Color="#4CE5484D" Offset="0" />
+                    <GradientStop Color="#00E5484D" Offset="1" />
+                </LinearGradientBrush>
+            </Rectangle.Fill>
+        </Rectangle>
+
+        <Rectangle VerticalAlignment="Bottom" Height="28">
+            <Rectangle.Fill>
+                <LinearGradientBrush StartPoint="0,1" EndPoint="0,0">
+                    <GradientStop Color="#3AE5484D" Offset="0" />
+                    <GradientStop Color="#00E5484D" Offset="1" />
+                </LinearGradientBrush>
+            </Rectangle.Fill>
+        </Rectangle>
+
+        <Rectangle HorizontalAlignment="Left" Width="28">
+            <Rectangle.Fill>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                    <GradientStop Color="#3AE5484D" Offset="0" />
+                    <GradientStop Color="#00E5484D" Offset="1" />
+                </LinearGradientBrush>
+            </Rectangle.Fill>
+        </Rectangle>
+
+        <Rectangle HorizontalAlignment="Right" Width="28">
+            <Rectangle.Fill>
+                <LinearGradientBrush StartPoint="1,0" EndPoint="0,0">
+                    <GradientStop Color="#3AE5484D" Offset="0" />
+                    <GradientStop Color="#00E5484D" Offset="1" />
+                </LinearGradientBrush>
+            </Rectangle.Fill>
+        </Rectangle>
+
+        <!-- Minimal monochrome dark alert pill at top center -->
+        <Border HorizontalAlignment="Center"
+                VerticalAlignment="Top"
+                Margin="0,36,0,0"
+                Background="#F0101010"
+                BorderBrush="#D9E5484D"
+                BorderThickness="1"
+                CornerRadius="6"
+                Padding="20,11">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Ellipse Width="8"
+                         Height="8"
+                         Fill="#E5484D"
+                         VerticalAlignment="Center"
+                         Margin="0,0,12,0" />
+                <StackPanel>
+                    <TextBlock Text="{Binding [Overlay_KeepItDown]}"
+                               Foreground="#EDEDED"
+                               FontFamily="Segoe UI Variable, Segoe UI"
+                               FontSize="15"
+                               FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding [Overlay_Subtitle]}"
+                               Foreground="#9A9AA0"
+                               FontFamily="Segoe UI Variable, Segoe UI"
+                               FontSize="11.5"
+                               Margin="0,1,0,0" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>
