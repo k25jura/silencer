@@ -5,9 +5,9 @@ Lightweight Windows desktop utility (.NET 8 WPF + NAudio) that monitors micropho
 ## Features
 - **Low-latency WASAPI capture** via `NAudio` (`WasapiCapture` + `MMDeviceEnumerator` + live hot-plug/default device notifications), supporting 32-bit IEEE float (`WaveFormatExtensible`) and 16/24/32-bit PCM.
 - **Anti-spike DSP:** RMS to dBFS (`20 * log10(RMS + 1e-6)`), time-based 50ms attack / 300ms decay smoothing, configurable sustain duration (100-500ms) with 1.5 dB release hysteresis.
-- **Focus-safe click-through overlay:** frameless transparent topmost window with Win32 `WS_EX_TRANSPARENT | WS_EX_LAYERED | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW` and smooth fade-in/fade-out animations.
+- **Focus-safe click-through overlay:** frameless transparent topmost window with Win32 `WS_EX_TRANSPARENT | WS_EX_LAYERED | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW`, expanded 4-edge/corner red vignette, frameless warning icon + text, smooth fade-in/out, and toggleable pulse animation.
 - **Discreet audio alert:** in-memory synthesized soft two-tone chime (with `SystemSounds.Exclamation` fallback) gated by a strict configurable cooldown (1.0-5.0s).
-- **Minimal monochrome dark UI:** custom lightweight WPF styles aligned with `Reeled` / `reeled.app`, live interactive level meter with threshold marker, system tray support, single-instance activation, and live English / Ukrainian language switching via a globe dropdown.
+- **Multi-page dark monochrome UI:** Home page (rounded live meter, interactive rolling volume history graph, quick threshold adjustment, Pause, Test alert, Calibrate), Settings page (globe language dropdown for English / Ukrainian, microphone selection, Discord-style sliders, overlay/pulse/sound toggles, Start with Windows via `HKCU\...\Run` synced with Task Manager, minimize to system tray), and guided 3-step Calibration flow to compute recommended threshold and sustain duration.
 - **Persistence:** auto-saved atomically to `%LOCALAPPDATA%\Silencer\config.json` via `System.Text.Json`.
 
 ## Structure

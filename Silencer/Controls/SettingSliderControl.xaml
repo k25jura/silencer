@@ -1,0 +1,61 @@
+<UserControl x:Class="Silencer.Controls.SettingSliderControl"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             SnapsToDevicePixels="True">
+    <StackPanel>
+        <!-- Option title + current value (Discord-inspired layout) -->
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0"
+                       Text="{Binding Title, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                       Foreground="{StaticResource TextPrimaryBrush}"
+                       FontSize="13.5"
+                       FontWeight="SemiBold"
+                       VerticalAlignment="Center" />
+            <TextBlock Grid.Column="1"
+                       Text="{Binding ValueDisplay, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                       Foreground="{StaticResource TextPrimaryBrush}"
+                       FontSize="12.5"
+                       FontWeight="SemiBold"
+                       Typography.NumeralAlignment="Tabular"
+                       VerticalAlignment="Center" />
+        </Grid>
+
+        <!-- Description underneath option title -->
+        <TextBlock Text="{Binding Description, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                   Foreground="{StaticResource TextSecondaryBrush}"
+                   FontSize="11.5"
+                   TextWrapping="Wrap"
+                   Margin="0,2,0,10">
+            <TextBlock.Style>
+                <Style TargetType="TextBlock">
+                    <Style.Triggers>
+                        <Trigger Property="Text" Value="">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                        </Trigger>
+                        <Trigger Property="Text" Value="{x:Null}">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                        </Trigger>
+                    </Style.Triggers>
+                </Style>
+            </TextBlock.Style>
+        </TextBlock>
+
+        <!-- Scale tick labels above slider -->
+        <Grid x:Name="TickLabelsGrid" Margin="0,0,0,4" />
+
+        <!-- Slider with subtle vertical tick hairlines behind track -->
+        <Grid Height="24">
+            <Canvas x:Name="TickMarksCanvas" IsHitTestVisible="False" />
+            <Slider Style="{StaticResource MonochromeSliderStyle}"
+                    Minimum="{Binding Minimum, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                    Maximum="{Binding Maximum, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                    TickFrequency="{Binding TickFrequency, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                    IsSnapToTickEnabled="True"
+                    Value="{Binding Value, RelativeSource={RelativeSource AncestorType=UserControl}, Mode=TwoWay}" />
+        </Grid>
+    </StackPanel>
+</UserControl>

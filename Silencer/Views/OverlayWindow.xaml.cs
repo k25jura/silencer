@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using Silencer.Native;
@@ -10,13 +11,15 @@ namespace Silencer.Views;
 
 public partial class OverlayWindow : Window
 {
-    private static readonly TimeSpan HoldDuration = TimeSpan.FromMilliseconds(1600);
-    private static readonly Duration FadeInDuration = new(TimeSpan.FromMilliseconds(160));
-    private static readonly Duration FadeOutDuration = new(TimeSpan.FromMilliseconds(360));
+    private static readonly TimeSpan HoldDuration = TimeSpan.FromMilliseconds(1900);
+    private static readonly Duration FadeInDuration = new(TimeSpan.FromMilliseconds(220));
+    private static readonly Duration FadeOutDuration = new(TimeSpan.FromMilliseconds(460));
+    private static readonly Duration PulseHalfCycle = new(TimeSpan.FromMilliseconds(580));
 
     private readonly DispatcherTimer _holdTimer;
     private int _displayGeneration;
     private bool _isClosing;
+    private bool _isPulsing;
 
     public OverlayWindow(LocalizationService localization)
     {
@@ -38,7 +41,7 @@ public partial class OverlayWindow : Window
         }
     }
 
-    public void ShowAlert()
+    public void ShowAlert(bool pulseEnabled = true)
     {
         if (_isClosing)
         {
@@ -50,13 +53,13 @@ public partial class OverlayWindow : Window
 
         PositionOnActiveMonitor();
 
-        if (!IsVisible)
+        bool wasVisible = IsVisible;
+        if (!wasVisible)
         {
             Show();
             PositionOnActiveMonitor();
         }
 
-        // Re-assert topmost without activating so fullscreen/borderless windows stay focused.
         Topmost = true;
 
         var fadeIn = new DoubleAnimation
@@ -67,6 +70,19 @@ public partial class OverlayWindow : Window
         };
         RootGrid.BeginAnimation(OpacityProperty, fadeIn);
 
+        if (!wasVisible)
+        {
+            var slideIn = new DoubleAnimation
+            {
+                From = -10.0,
+                To = 0.0,
+                Duration = FadeInDuration,
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+            };
+            BannerSlideTransform.BeginAnimation(TranslateTransform.YProperty, slideIn);
+        }
+
+        ConfigurePulse(pulseEnabled);
         _holdTimer.Start();
     }
 
@@ -79,6 +95,7 @@ public partial class OverlayWindow : Window
 
         _isClosing = true;
         _holdTimer.Stop();
+        StopPulse();
         try
         {
             Close();
@@ -87,6 +104,52 @@ public partial class OverlayWindow : Window
         {
             // Window may already be closing as part of application shutdown.
         }
+    }
+
+    private void ConfigurePulse(bool pulseEnabled)
+    {
+        if (pulseEnabled)
+        {
+            if (!_isPulsing)
+            {
+                _isPulsing = true;
+
+                var vignettePulse = new DoubleAnimation
+                {
+                    From = 1.0,
+                    To = 0.50,
+                    Duration = PulseHalfCycle,
+                    AutoReverse = true,
+                    RepeatBehavior = RepeatBehavior.Forever,
+                    EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
+                };
+                VignetteLayer.BeginAnimation(OpacityProperty, vignettePulse);
+
+                var iconPulse = new DoubleAnimation
+                {
+                    From = 1.0,
+                    To = 0.62,
+                    Duration = PulseHalfCycle,
+                    AutoReverse = true,
+                    RepeatBehavior = RepeatBehavior.Forever,
+                    EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
+                };
+                WarningIcon.BeginAnimation(OpacityProperty, iconPulse);
+            }
+        }
+        else
+        {
+            StopPulse();
+        }
+    }
+
+    private void StopPulse()
+    {
+        _isPulsing = false;
+        VignetteLayer.BeginAnimation(OpacityProperty, null);
+        VignetteLayer.Opacity = 1.0;
+        WarningIcon.BeginAnimation(OpacityProperty, null);
+        WarningIcon.Opacity = 1.0;
     }
 
     private void OnHoldTimerTick(object? sender, EventArgs e)
@@ -105,6 +168,7 @@ public partial class OverlayWindow : Window
         {
             if (!_isClosing && generation == _displayGeneration && IsVisible)
             {
+                StopPulse();
                 Hide();
             }
         };
@@ -118,6 +182,7 @@ public partial class OverlayWindow : Window
         {
             var screen = WinForms.Screen.FromPoint(WinForms.Cursor.Position);
             var bounds = screen.Bounds;
+            var workArea = screen.WorkingArea;
 
             var source = PresentationSource.FromVisual(this);
             if (source?.CompositionTarget is not null)
@@ -125,10 +190,16 @@ public partial class OverlayWindow : Window
                 var transform = source.CompositionTarget.TransformFromDevice;
                 var topLeft = transform.Transform(new Point(bounds.Left, bounds.Top));
                 var bottomRight = transform.Transform(new Point(bounds.Right, bounds.Bottom));
+                var workTop = transform.Transform(new Point(workArea.Left, workArea.Top));
+
                 Left = topLeft.X;
                 Top = topLeft.Y;
                 Width = Math.Max(1, bottomRight.X - topLeft.X);
                 Height = Math.Max(1, bottomRight.Y - topLeft.Y);
+
+                // Clear any top-docked taskbar cleanly.
+                double topInset = Math.Max(0.0, workTop.Y - topLeft.Y) + 28.0;
+                WarningBanner.Margin = new Thickness(0, topInset, 0, 0);
                 return;
             }
         }
@@ -141,5 +212,6 @@ public partial class OverlayWindow : Window
         Top = 0;
         Width = SystemParameters.PrimaryScreenWidth;
         Height = SystemParameters.PrimaryScreenHeight;
+        WarningBanner.Margin = new Thickness(0, 44, 0, 0);
     }
 }

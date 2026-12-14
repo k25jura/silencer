@@ -65,7 +65,7 @@ public partial class App : Application
 
         _trayIcon = new TrayIconService(localization);
 
-        _viewModel.AlertVisualRequested += (_, _) => _overlayWindow?.ShowAlert();
+        _viewModel.AlertVisualRequested += (_, args) => _overlayWindow?.ShowAlert(args.PulseEnabled);
         _viewModel.StateChanged += (_, _) => SyncTrayState();
 
         _mainWindow.HideToTrayRequested += (_, _) => HideMainWindowToTray();

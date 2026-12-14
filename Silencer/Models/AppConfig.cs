@@ -22,6 +22,8 @@ public sealed class AppConfig
     public bool SoundAlertEnabled { get; set; } = true;
     public double CooldownSeconds { get; set; } = DefaultCooldownSeconds;
     public bool MinimizeToTray { get; set; } = true;
+    public bool OverlayEnabled { get; set; } = true;
+    public bool OverlayPulseEnabled { get; set; } = true;
     public string Language { get; set; } = DefaultLanguage;
 
     public AppConfig Sanitize()
@@ -47,6 +49,8 @@ public sealed class AppConfig
             SoundAlertEnabled = SoundAlertEnabled,
             CooldownSeconds = Math.Round(cooldown, 1),
             MinimizeToTray = MinimizeToTray,
+            OverlayEnabled = OverlayEnabled,
+            OverlayPulseEnabled = OverlayPulseEnabled,
             Language = lang
         };
     }

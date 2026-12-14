@@ -36,6 +36,15 @@ public sealed class WpfOverlayIntegrationTests
         public void PlayFallback() { }
     }
 
+    private sealed class NullStartupStore : IStartupRegistryStore
+    {
+        public string? GetRunValue(string valueName) => null;
+        public void SetRunValue(string valueName, string command) { }
+        public void DeleteRunValue(string valueName) { }
+        public byte[]? GetStartupApprovedValue(string valueName) => null;
+        public void DeleteStartupApprovedValue(string valueName) { }
+    }
+
     [Fact]
     public void OverlayWindow_AppliesAllRequiredWin32ClickThroughExtendedStyles()
     {
@@ -117,16 +126,25 @@ public sealed class WpfOverlayIntegrationTests
                 using var sound = new SoundAlertService(() => TimeSpan.Zero, new SilentSoundBackend());
                 var config = new ConfigService(tempConfig);
                 var loc = new LocalizationService("en");
-                using var vm = new MainViewModel(monitor, sound, config, loc, a => a());
+                using var vm = new MainViewModel(monitor, sound, config, loc, a => a(), new StartupService(new NullStartupStore()));
 
                 var window = new MainWindow(vm);
                 var helper = new WindowInteropHelper(window);
                 IntPtr hwnd = helper.EnsureHandle();
                 Assert.NotEqual(IntPtr.Zero, hwnd);
 
-                // Verify live switch to Ukrainian does not throw with active bindings
+                // Exercise all three pages and live Ukrainian language switching on real WPF bindings
+                vm.OpenSettingsCommand.Execute(null);
+                Assert.True(vm.IsSettingsPage);
+
                 vm.SelectLanguageCommand.Execute("uk");
                 Assert.Equal("uk", vm.CurrentLanguage);
+
+                vm.OpenCalibrationCommand.Execute(null);
+                Assert.True(vm.IsCalibrationPage);
+
+                vm.CancelCalibrationCommand.Execute(null);
+                Assert.True(vm.IsHomePage);
 
                 window.Close();
             }

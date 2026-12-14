@@ -13,73 +13,144 @@
         Focusable="False"
         SnapsToDevicePixels="True">
     <Grid x:Name="RootGrid" Opacity="0" IsHitTestVisible="False">
-        <!-- Lightweight hardware-accelerated red edge glow (no expensive full-screen blur pass) -->
-        <Border BorderBrush="#B8E5484D" BorderThickness="2" />
+        <!-- Expanded red screen vignette (4 wide soft edges + deep corner glows, pulseable) -->
+        <Grid x:Name="VignetteLayer" IsHitTestVisible="False">
+            <Rectangle VerticalAlignment="Top" Height="150">
+                <Rectangle.Fill>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                        <GradientStop Color="#9CE5484D" Offset="0" />
+                        <GradientStop Color="#45E5484D" Offset="0.38" />
+                        <GradientStop Color="#00E5484D" Offset="1" />
+                    </LinearGradientBrush>
+                </Rectangle.Fill>
+            </Rectangle>
 
-        <Rectangle VerticalAlignment="Top" Height="36">
-            <Rectangle.Fill>
-                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                    <GradientStop Color="#4CE5484D" Offset="0" />
-                    <GradientStop Color="#00E5484D" Offset="1" />
-                </LinearGradientBrush>
-            </Rectangle.Fill>
-        </Rectangle>
+            <Rectangle VerticalAlignment="Bottom" Height="150">
+                <Rectangle.Fill>
+                    <LinearGradientBrush StartPoint="0,1" EndPoint="0,0">
+                        <GradientStop Color="#9CE5484D" Offset="0" />
+                        <GradientStop Color="#45E5484D" Offset="0.38" />
+                        <GradientStop Color="#00E5484D" Offset="1" />
+                    </LinearGradientBrush>
+                </Rectangle.Fill>
+            </Rectangle>
 
-        <Rectangle VerticalAlignment="Bottom" Height="28">
-            <Rectangle.Fill>
-                <LinearGradientBrush StartPoint="0,1" EndPoint="0,0">
-                    <GradientStop Color="#3AE5484D" Offset="0" />
-                    <GradientStop Color="#00E5484D" Offset="1" />
-                </LinearGradientBrush>
-            </Rectangle.Fill>
-        </Rectangle>
+            <Rectangle HorizontalAlignment="Left" Width="150">
+                <Rectangle.Fill>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                        <GradientStop Color="#90E5484D" Offset="0" />
+                        <GradientStop Color="#3CE5484D" Offset="0.38" />
+                        <GradientStop Color="#00E5484D" Offset="1" />
+                    </LinearGradientBrush>
+                </Rectangle.Fill>
+            </Rectangle>
 
-        <Rectangle HorizontalAlignment="Left" Width="28">
-            <Rectangle.Fill>
-                <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                    <GradientStop Color="#3AE5484D" Offset="0" />
-                    <GradientStop Color="#00E5484D" Offset="1" />
-                </LinearGradientBrush>
-            </Rectangle.Fill>
-        </Rectangle>
+            <Rectangle HorizontalAlignment="Right" Width="150">
+                <Rectangle.Fill>
+                    <LinearGradientBrush StartPoint="1,0" EndPoint="0,0">
+                        <GradientStop Color="#90E5484D" Offset="0" />
+                        <GradientStop Color="#3CE5484D" Offset="0.38" />
+                        <GradientStop Color="#00E5484D" Offset="1" />
+                    </LinearGradientBrush>
+                </Rectangle.Fill>
+            </Rectangle>
 
-        <Rectangle HorizontalAlignment="Right" Width="28">
-            <Rectangle.Fill>
-                <LinearGradientBrush StartPoint="1,0" EndPoint="0,0">
-                    <GradientStop Color="#3AE5484D" Offset="0" />
-                    <GradientStop Color="#00E5484D" Offset="1" />
-                </LinearGradientBrush>
-            </Rectangle.Fill>
-        </Rectangle>
+            <!-- Four deep radial corner vignettes for natural wrap-around feel -->
+            <Rectangle HorizontalAlignment="Left" VerticalAlignment="Top" Width="340" Height="340">
+                <Rectangle.Fill>
+                    <RadialGradientBrush Center="0,0" GradientOrigin="0,0" RadiusX="1" RadiusY="1">
+                        <GradientStop Color="#88E5484D" Offset="0" />
+                        <GradientStop Color="#32E5484D" Offset="0.45" />
+                        <GradientStop Color="#00E5484D" Offset="1" />
+                    </RadialGradientBrush>
+                </Rectangle.Fill>
+            </Rectangle>
 
-        <!-- Minimal monochrome dark alert pill at top center -->
-        <Border HorizontalAlignment="Center"
-                VerticalAlignment="Top"
-                Margin="0,36,0,0"
-                Background="#F0101010"
-                BorderBrush="#D9E5484D"
-                BorderThickness="1"
-                CornerRadius="6"
-                Padding="20,11">
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <Ellipse Width="8"
-                         Height="8"
-                         Fill="#E5484D"
-                         VerticalAlignment="Center"
-                         Margin="0,0,12,0" />
-                <StackPanel>
-                    <TextBlock Text="{Binding [Overlay_KeepItDown]}"
-                               Foreground="#EDEDED"
-                               FontFamily="Segoe UI Variable, Segoe UI"
-                               FontSize="15"
-                               FontWeight="SemiBold" />
-                    <TextBlock Text="{Binding [Overlay_Subtitle]}"
-                               Foreground="#9A9AA0"
-                               FontFamily="Segoe UI Variable, Segoe UI"
-                               FontSize="11.5"
-                               Margin="0,1,0,0" />
-                </StackPanel>
+            <Rectangle HorizontalAlignment="Right" VerticalAlignment="Top" Width="340" Height="340">
+                <Rectangle.Fill>
+                    <RadialGradientBrush Center="1,0" GradientOrigin="1,0" RadiusX="1" RadiusY="1">
+                        <GradientStop Color="#88E5484D" Offset="0" />
+                        <GradientStop Color="#32E5484D" Offset="0.45" />
+                        <GradientStop Color="#00E5484D" Offset="1" />
+                    </RadialGradientBrush>
+                </Rectangle.Fill>
+            </Rectangle>
+
+            <Rectangle HorizontalAlignment="Left" VerticalAlignment="Bottom" Width="340" Height="340">
+                <Rectangle.Fill>
+                    <RadialGradientBrush Center="0,1" GradientOrigin="0,1" RadiusX="1" RadiusY="1">
+                        <GradientStop Color="#88E5484D" Offset="0" />
+                        <GradientStop Color="#32E5484D" Offset="0.45" />
+                        <GradientStop Color="#00E5484D" Offset="1" />
+                    </RadialGradientBrush>
+                </Rectangle.Fill>
+            </Rectangle>
+
+            <Rectangle HorizontalAlignment="Right" VerticalAlignment="Bottom" Width="340" Height="340">
+                <Rectangle.Fill>
+                    <RadialGradientBrush Center="1,1" GradientOrigin="1,1" RadiusX="1" RadiusY="1">
+                        <GradientStop Color="#88E5484D" Offset="0" />
+                        <GradientStop Color="#32E5484D" Offset="0.45" />
+                        <GradientStop Color="#00E5484D" Offset="1" />
+                    </RadialGradientBrush>
+                </Rectangle.Fill>
+            </Rectangle>
+        </Grid>
+
+        <!-- Frameless floating warning icon + text (no container box) -->
+        <StackPanel x:Name="WarningBanner"
+                    Orientation="Horizontal"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Top"
+                    Margin="0,36,0,0"
+                    IsHitTestVisible="False">
+            <StackPanel.RenderTransform>
+                <TranslateTransform x:Name="BannerSlideTransform" Y="0" />
+            </StackPanel.RenderTransform>
+            <StackPanel.Effect>
+                <DropShadowEffect Color="#000000"
+                                  BlurRadius="14"
+                                  ShadowDepth="0"
+                                  Opacity="0.9" />
+            </StackPanel.Effect>
+
+            <!-- Crisp red triangle warning icon -->
+            <Viewbox x:Name="WarningIcon"
+                     Width="26"
+                     Height="26"
+                     VerticalAlignment="Center"
+                     Margin="0,0,12,0">
+                <Canvas Width="24" Height="24">
+                    <Path Data="M 10.29,3.86 L 1.82,18 A 2,2 0 0 0 3.53,21 H 20.47 A 2,2 0 0 0 22.18,18 L 13.71,3.86 A 2,2 0 0 0 10.29,3.86 Z"
+                          Stroke="#FF4D52"
+                          StrokeThickness="2"
+                          StrokeLineJoin="Round"
+                          Fill="#33E5484D" />
+                    <Path Data="M 12,9 V 13.5"
+                          Stroke="#FF4D52"
+                          StrokeThickness="2.1"
+                          StrokeStartLineCap="Round"
+                          StrokeEndLineCap="Round" />
+                    <Ellipse Width="2.4"
+                             Height="2.4"
+                             Canvas.Left="10.8"
+                             Canvas.Top="16.1"
+                             Fill="#FF4D52" />
+                </Canvas>
+            </Viewbox>
+
+            <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="{Binding [Overlay_KeepItDown]}"
+                           Foreground="#FFFFFF"
+                           FontFamily="Segoe UI Variable, Segoe UI"
+                           FontSize="19"
+                           FontWeight="SemiBold" />
+                <TextBlock Text="{Binding [Overlay_Subtitle]}"
+                           Foreground="#E2E2E6"
+                           FontFamily="Segoe UI Variable, Segoe UI"
+                           FontSize="12"
+                           Margin="0,1,0,0" />
             </StackPanel>
-        </Border>
+        </StackPanel>
     </Grid>
 </Window>

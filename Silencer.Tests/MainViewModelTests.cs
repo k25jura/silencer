@@ -109,6 +109,13 @@ public sealed class MainViewModelTests : IDisposable
         public void PlayFallback() => Plays++;
     }
 
+    private sealed class FakeStartupService : IStartupService
+    {
+        public bool Enabled { get; set; }
+        public bool IsEnabled() => Enabled;
+        public void SetEnabled(bool enabled) => Enabled = enabled;
+    }
+
     [Fact]
     public void Initialization_LoadsSavedConfigAndStartsMonitoring()
     {
@@ -129,7 +136,7 @@ public sealed class MainViewModelTests : IDisposable
         using var sound = new SoundAlertService(() => TimeSpan.Zero, soundBackend);
         var loc = new LocalizationService();
 
-        using var vm = new MainViewModel(monitor, sound, configService, loc, a => a());
+        using var vm = new MainViewModel(monitor, sound, configService, loc, a => a(), new FakeStartupService());
 
         Assert.Equal("uk", vm.CurrentLanguage);
         Assert.Equal(-14.0, vm.ThresholdDb);
@@ -150,7 +157,7 @@ public sealed class MainViewModelTests : IDisposable
         using var sound = new SoundAlertService(() => TimeSpan.Zero, new CountingSoundBackend());
         var loc = new LocalizationService("en");
 
-        using var vm = new MainViewModel(monitor, sound, configService, loc, a => a());
+        using var vm = new MainViewModel(monitor, sound, configService, loc, a => a(), new FakeStartupService());
 
         vm.SelectLanguageCommand.Execute("uk");
         vm.SaveConfigNow();
@@ -171,16 +178,23 @@ public sealed class MainViewModelTests : IDisposable
         using var sound = new SoundAlertService(() => now, backend);
         var loc = new LocalizationService("en");
 
-        using var vm = new MainViewModel(monitor, sound, configService, loc, a => a());
+        using var vm = new MainViewModel(monitor, sound, configService, loc, a => a(), new FakeStartupService());
 
         int visualTriggers = 0;
-        vm.AlertVisualRequested += (_, _) => visualTriggers++;
+        bool? lastPulseFlag = null;
+        vm.AlertVisualRequested += (_, e) =>
+        {
+            visualTriggers++;
+            lastPulseFlag = e.PulseEnabled;
+        };
 
+        vm.OverlayPulseEnabled = false;
         vm.TestAlertCommand.Execute(null);
         vm.TestAlertCommand.Execute(null);
 
         Assert.Equal(2, visualTriggers);
         Assert.Equal(2, backend.Plays);
+        Assert.False(lastPulseFlag);
     }
 
     [Fact]
@@ -193,7 +207,7 @@ public sealed class MainViewModelTests : IDisposable
         using var sound = new SoundAlertService(() => now, backend);
         var loc = new LocalizationService("en");
 
-        using var vm = new MainViewModel(monitor, sound, configService, loc, a => a());
+        using var vm = new MainViewModel(monitor, sound, configService, loc, a => a(), new FakeStartupService());
         int visualTriggers = 0;
         vm.AlertVisualRequested += (_, _) => visualTriggers++;
 
@@ -220,7 +234,7 @@ public sealed class MainViewModelTests : IDisposable
         using var sound = new SoundAlertService(() => TimeSpan.Zero, new CountingSoundBackend());
         var loc = new LocalizationService("en");
 
-        using var vm = new MainViewModel(monitor, sound, configService, loc, a => a());
+        using var vm = new MainViewModel(monitor, sound, configService, loc, a => a(), new FakeStartupService());
         Assert.True(vm.IsMonitoring);
 
         vm.TogglePauseCommand.Execute(null);
@@ -230,5 +244,79 @@ public sealed class MainViewModelTests : IDisposable
         vm.TogglePauseCommand.Execute(null);
         Assert.True(vm.IsMonitoring);
         Assert.Equal(2, monitor.StartCalls);
+    }
+
+    [Fact]
+    public void NavigationAndStartupToggle_UpdateStateCleanly()
+    {
+        var configService = new ConfigService(_configPath);
+        var monitor = new FakeAudioMonitor();
+        var startup = new FakeStartupService();
+        using var sound = new SoundAlertService(() => TimeSpan.Zero, new CountingSoundBackend());
+        var loc = new LocalizationService("en");
+
+        using var vm = new MainViewModel(monitor, sound, configService, loc, a => a(), startup);
+        Assert.True(vm.IsHomePage);
+
+        vm.OpenSettingsCommand.Execute(null);
+        Assert.True(vm.IsSettingsPage);
+        Assert.False(vm.StartWithWindows);
+
+        vm.StartWithWindows = true;
+        Assert.True(startup.Enabled);
+        Assert.True(vm.StartWithWindows);
+
+        vm.OpenHomeCommand.Execute(null);
+        Assert.True(vm.IsHomePage);
+    }
+
+    [Fact]
+    public void CalibrationFlow_SuppressesAlertsAndAppliesRecommendedThresholdAndSustain()
+    {
+        var configService = new ConfigService(_configPath);
+        var monitor = new FakeAudioMonitor();
+        var backend = new CountingSoundBackend();
+        using var sound = new SoundAlertService(() => TimeSpan.FromSeconds(10), backend);
+        var loc = new LocalizationService("en");
+
+        using var vm = new MainViewModel(monitor, sound, configService, loc, a => a(), new FakeStartupService());
+        int alertsDuringCalibration = 0;
+        vm.AlertVisualRequested += (_, _) => alertsDuringCalibration++;
+
+        vm.OpenCalibrationCommand.Execute(null);
+        Assert.True(vm.IsCalibrationPage);
+        Assert.True(vm.IsCalibrationIdle);
+
+        vm.StartCalibrationCommand.Execute(null);
+        Assert.Equal(CalibrationPhase.Ambient, vm.CalibrationPhase);
+
+        // Ambient 3000ms @ -52 dBFS
+        monitor.EmitLevel(-52.0, 0.0, false, false);
+        for (int i = 0; i < 60; i++) vm.TickCalibration(50);
+        Assert.Equal(CalibrationPhase.NormalSpeech, vm.CalibrationPhase);
+
+        // Normal speech 4000ms @ -26 dBFS
+        monitor.EmitLevel(-26.0, 0.0, false, false);
+        for (int i = 0; i < 80; i++) vm.TickCalibration(50);
+        Assert.Equal(CalibrationPhase.LoudSpeech, vm.CalibrationPhase);
+
+        // Loud speech 4000ms @ -9 dBFS (triggers sustained event, MUST be suppressed during calibration!)
+        monitor.EmitLevel(-9.0, 1.0, true, true);
+        for (int i = 0; i < 80; i++) vm.TickCalibration(50);
+
+        Assert.Equal(CalibrationPhase.Completed, vm.CalibrationPhase);
+        Assert.Equal(0, alertsDuringCalibration);
+        Assert.Equal(0, backend.Plays);
+        Assert.NotNull(vm.CalibrationResult);
+        Assert.True(vm.CalibrationResult!.HasEnoughSignal);
+
+        double expectedThreshold = vm.CalibrationResult.RecommendedThresholdDb;
+        int expectedSustain = vm.CalibrationResult.RecommendedSustainMs;
+
+        vm.ApplyCalibrationCommand.Execute(null);
+
+        Assert.True(vm.IsHomePage);
+        Assert.Equal(expectedThreshold, vm.ThresholdDb);
+        Assert.Equal(expectedSustain, vm.SustainDurationMs);
     }
 }

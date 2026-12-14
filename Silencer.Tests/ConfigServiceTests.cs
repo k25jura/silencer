@@ -37,6 +37,8 @@ public sealed class ConfigServiceTests : IDisposable
         Assert.True(config.SoundAlertEnabled);
         Assert.Equal(3.0, config.CooldownSeconds);
         Assert.True(config.MinimizeToTray);
+        Assert.True(config.OverlayEnabled);
+        Assert.True(config.OverlayPulseEnabled);
         Assert.Equal("en", config.Language);
     }
 
@@ -52,6 +54,8 @@ public sealed class ConfigServiceTests : IDisposable
             SoundAlertEnabled = false,
             CooldownSeconds = 4.5,
             MinimizeToTray = false,
+            OverlayEnabled = false,
+            OverlayPulseEnabled = false,
             Language = "uk"
         };
 
@@ -65,6 +69,8 @@ public sealed class ConfigServiceTests : IDisposable
         Assert.False(loaded.SoundAlertEnabled);
         Assert.Equal(4.5, loaded.CooldownSeconds);
         Assert.False(loaded.MinimizeToTray);
+        Assert.False(loaded.OverlayEnabled);
+        Assert.False(loaded.OverlayPulseEnabled);
         Assert.Equal("uk", loaded.Language);
     }
 

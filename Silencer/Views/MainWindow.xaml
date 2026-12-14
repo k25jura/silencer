@@ -4,9 +4,9 @@
         xmlns:controls="clr-namespace:Silencer.Controls"
         Title="Silencer"
         Icon="pack://application:,,,/Silencer;component/Assets/silencer.ico"
-        Width="424"
-        SizeToContent="Height"
-        MinWidth="390"
+        Width="456"
+        Height="534"
+        MinWidth="420"
         WindowStyle="None"
         ResizeMode="CanMinimize"
         WindowStartupLocation="CenterScreen"
@@ -16,175 +16,152 @@
         SnapsToDevicePixels="True"
         UseLayoutRounding="True">
 
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis" />
+    </Window.Resources>
+
     <WindowChrome.WindowChrome>
-        <WindowChrome CaptionHeight="46"
+        <WindowChrome CaptionHeight="48"
                       CornerRadius="8"
                       GlassFrameThickness="0"
                       ResizeBorderThickness="0"
                       UseAeroCaptionButtons="False" />
     </WindowChrome.WindowChrome>
 
-    <Border Background="{StaticResource WindowBgBrush}"
+    <Border x:Name="WindowRoot"
+            Background="{StaticResource WindowBgBrush}"
             BorderBrush="{StaticResource BorderHairlineBrush}"
             BorderThickness="1">
         <Grid>
             <Grid.RowDefinitions>
-                <RowDefinition Height="46" />
-                <RowDefinition Height="Auto" />
+                <RowDefinition Height="48" />
+                <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
-            <!-- Custom minimal dark header -->
+            <!-- Clean normal-case header -->
             <Border Grid.Row="0"
                     Background="{StaticResource WindowBgBrush}"
                     BorderBrush="{StaticResource BorderHairlineBrush}"
                     BorderThickness="0,0,0,1"
-                    Padding="18,0,10,0">
+                    Padding="16,0,10,0">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 
-                    <!-- Brand mark -->
-                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Grid Width="16" Height="16" Margin="0,0,9,0" VerticalAlignment="Center">
-                            <Border Width="3" Height="8" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="0,0,0,2" CornerRadius="1.5" Background="{StaticResource TextPrimaryBrush}" />
-                            <Border Width="3" Height="13" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,2" CornerRadius="1.5">
-                                <Border.Style>
-                                    <Style TargetType="Border">
-                                        <Setter Property="Background" Value="{StaticResource TextPrimaryBrush}" />
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding IsAboveThreshold}" Value="True">
-                                                <Setter Property="Background" Value="{StaticResource AlertRedBrush}" />
-                                            </DataTrigger>
-                                            <DataTrigger Binding="{Binding IsPaused}" Value="True">
-                                                <Setter Property="Background" Value="{StaticResource TextTertiaryBrush}" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </Border.Style>
-                            </Border>
-                            <Border Width="3" Height="10" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,0,2" CornerRadius="1.5" Background="{StaticResource TextPrimaryBrush}" />
-                        </Grid>
+                    <!-- Left: Home brand mark OR Back button + page title -->
+                    <Grid Grid.Column="0" VerticalAlignment="Center">
+                        <!-- Home header title -->
+                        <StackPanel Orientation="Horizontal"
+                                    VerticalAlignment="Center"
+                                    Visibility="{Binding IsHomePage, Converter={StaticResource BoolToVis}}">
+                            <Grid Width="16" Height="16" Margin="2,0,9,0" VerticalAlignment="Center">
+                                <Border Width="3" Height="8" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="0,0,0,2" CornerRadius="1.5" Background="{StaticResource TextPrimaryBrush}" />
+                                <Border Width="3" Height="13" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,2" CornerRadius="1.5">
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Setter Property="Background" Value="{StaticResource TextPrimaryBrush}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsAboveThreshold}" Value="True">
+                                                    <Setter Property="Background" Value="{StaticResource AlertRedBrush}" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding IsPaused}" Value="True">
+                                                    <Setter Property="Background" Value="{StaticResource TextTertiaryBrush}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                </Border>
+                                <Border Width="3" Height="10" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,0,2" CornerRadius="1.5" Background="{StaticResource TextPrimaryBrush}" />
+                            </Grid>
 
-                        <TextBlock Text="SILENCER"
-                                   Foreground="{StaticResource TextPrimaryBrush}"
-                                   FontSize="12.5"
-                                   FontWeight="SemiBold"
-                                   VerticalAlignment="Center" />
-                    </StackPanel>
+                            <TextBlock Text="{Binding Loc[App_Name]}"
+                                       Foreground="{StaticResource TextPrimaryBrush}"
+                                       FontSize="14"
+                                       FontWeight="SemiBold"
+                                       VerticalAlignment="Center" />
+                        </StackPanel>
 
-                    <!-- Header actions: Globe language dropdown, Minimize, Close -->
+                        <!-- Settings page back header -->
+                        <StackPanel Orientation="Horizontal"
+                                    VerticalAlignment="Center"
+                                    WindowChrome.IsHitTestVisibleInChrome="True"
+                                    Visibility="{Binding IsSettingsPage, Converter={StaticResource BoolToVis}}">
+                            <Button Style="{StaticResource HeaderIconButtonStyle}"
+                                    Command="{Binding OpenHomeCommand}"
+                                    ToolTip="{Binding Loc[Nav_Back]}"
+                                    Margin="-4,0,6,0">
+                                <Path Data="M 8,2 L 3,7 L 8,12 M 3.5,7 H 13"
+                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                      StrokeThickness="1.35"
+                                      StrokeStartLineCap="Round"
+                                      StrokeEndLineCap="Round"
+                                      StrokeLineJoin="Round"
+                                      Width="14"
+                                      Height="14"
+                                      Stretch="Uniform" />
+                            </Button>
+                            <TextBlock Text="{Binding Loc[Nav_Settings]}"
+                                       Foreground="{StaticResource TextPrimaryBrush}"
+                                       FontSize="14"
+                                       FontWeight="SemiBold"
+                                       VerticalAlignment="Center" />
+                        </StackPanel>
+
+                        <!-- Calibration page back header -->
+                        <StackPanel Orientation="Horizontal"
+                                    VerticalAlignment="Center"
+                                    WindowChrome.IsHitTestVisibleInChrome="True"
+                                    Visibility="{Binding IsCalibrationPage, Converter={StaticResource BoolToVis}}">
+                            <Button Style="{StaticResource HeaderIconButtonStyle}"
+                                    Command="{Binding CancelCalibrationCommand}"
+                                    ToolTip="{Binding Loc[Nav_Back]}"
+                                    Margin="-4,0,6,0">
+                                <Path Data="M 8,2 L 3,7 L 8,12 M 3.5,7 H 13"
+                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                      StrokeThickness="1.35"
+                                      StrokeStartLineCap="Round"
+                                      StrokeEndLineCap="Round"
+                                      StrokeLineJoin="Round"
+                                      Width="14"
+                                      Height="14"
+                                      Stretch="Uniform" />
+                            </Button>
+                            <TextBlock Text="{Binding Loc[Nav_Calibration]}"
+                                       Foreground="{StaticResource TextPrimaryBrush}"
+                                       FontSize="14"
+                                       FontWeight="SemiBold"
+                                       VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- Right header actions: Settings (on Home), Minimize, Close -->
                     <StackPanel Grid.Column="1"
                                 Orientation="Horizontal"
                                 VerticalAlignment="Center"
                                 WindowChrome.IsHitTestVisibleInChrome="True">
-                        <!-- Globe icon language dropdown (matching reeled.app globe glyph) -->
-                        <ToggleButton x:Name="LanguageMenuToggle"
-                                      ToolTip="{Binding Loc[Header_LanguageTooltip]}"
-                                      Margin="0,0,4,0">
-                            <ToggleButton.Style>
-                                <Style TargetType="ToggleButton" BasedOn="{StaticResource LanguageTriggerButtonStyle}">
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsOpen, ElementName=LanguagePopup}" Value="True">
-                                            <Setter Property="IsHitTestVisible" Value="False" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </ToggleButton.Style>
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <Canvas Width="15" Height="15" VerticalAlignment="Center">
-                                    <Ellipse Width="12.4"
-                                             Height="12.4"
-                                             Canvas.Left="1.3"
-                                             Canvas.Top="1.3"
-                                             Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"
-                                             StrokeThickness="1.15" />
-                                    <Path Data="M 1.3,7.5 H 13.7 M 7.5,1.3 C 5.5,3.3 5.5,11.7 7.5,13.7 M 7.5,1.3 C 9.5,3.3 9.5,11.7 7.5,13.7"
-                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"
-                                          StrokeThickness="1.1" />
+                        <Button Style="{StaticResource HeaderIconButtonStyle}"
+                                Command="{Binding OpenSettingsCommand}"
+                                ToolTip="{Binding Loc[Header_SettingsTooltip]}"
+                                Visibility="{Binding IsHomePage, Converter={StaticResource BoolToVis}}"
+                                Margin="0,0,4,0">
+                            <Viewbox Width="15" Height="15">
+                                <Canvas Width="24" Height="24">
+                                    <Ellipse Width="6.4"
+                                             Height="6.4"
+                                             Canvas.Left="8.8"
+                                             Canvas.Top="8.8"
+                                             Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                             StrokeThickness="1.8" />
+                                    <Path Data="M 19.4,15 A 1.65,1.65 0 0 0 19.73,16.82 L 19.79,16.88 A 2,2 0 1 1 16.96,19.71 L 16.9,19.65 A 1.65,1.65 0 0 0 15.08,19.32 A 1.65,1.65 0 0 0 14.08,20.83 V 21 A 2,2 0 1 1 10.08,21 V 20.91 A 1.65,1.65 0 0 0 9,19.4 A 1.65,1.65 0 0 0 7.18,19.73 L 7.12,19.79 A 2,2 0 1 1 4.29,16.96 L 4.35,16.9 A 1.65,1.65 0 0 0 4.68,15.08 A 1.65,1.65 0 0 0 3.17,14.08 H 3 A 2,2 0 1 1 3,10.08 H 3.09 A 1.65,1.65 0 0 0 4.6,9 A 1.65,1.65 0 0 0 4.27,7.18 L 4.21,7.12 A 2,2 0 1 1 7.04,4.29 L 7.1,4.35 A 1.65,1.65 0 0 0 8.92,4.68 H 9 A 1.65,1.65 0 0 0 10,3.17 V 3 A 2,2 0 1 1 14,3 V 3.09 A 1.65,1.65 0 0 0 15,4.6 A 1.65,1.65 0 0 0 16.82,4.27 L 16.88,4.21 A 2,2 0 1 1 19.71,7.04 L 19.65,7.1 A 1.65,1.65 0 0 0 19.32,8.92 V 9 A 1.65,1.65 0 0 0 20.83,10 H 21 A 2,2 0 1 1 21,14 H 20.91 A 1.65,1.65 0 0 0 19.4,15 Z"
+                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          StrokeThickness="1.7"
+                                          StrokeLineJoin="Round" />
                                 </Canvas>
-                                <Path Data="M 2.5,4 L 5.5,7 L 8.5,4"
-                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"
-                                      StrokeThickness="1.15"
-                                      StrokeStartLineCap="Round"
-                                      StrokeEndLineCap="Round"
-                                      StrokeLineJoin="Round"
-                                      Width="10"
-                                      Height="10"
-                                      Margin="4,1,0,0"
-                                      VerticalAlignment="Center" />
-                            </StackPanel>
-                        </ToggleButton>
+                            </Viewbox>
+                        </Button>
 
-                        <Popup x:Name="LanguagePopup"
-                               PlacementTarget="{Binding ElementName=LanguageMenuToggle}"
-                               Placement="Bottom"
-                               HorizontalOffset="-86"
-                               VerticalOffset="6"
-                               StaysOpen="False"
-                               AllowsTransparency="True"
-                               PopupAnimation="Fade"
-                               IsOpen="{Binding IsChecked, ElementName=LanguageMenuToggle, Mode=TwoWay}">
-                            <Border Width="136"
-                                    Background="{StaticResource LayerBgBrush}"
-                                    BorderBrush="{StaticResource BorderStrokeBrush}"
-                                    BorderThickness="1"
-                                    CornerRadius="6"
-                                    Padding="4">
-                                <StackPanel>
-                                    <Button Style="{StaticResource LanguageOptionButtonStyle}"
-                                            Click="OnLanguageOptionClicked"
-                                            Tag="en">
-                                        <Grid>
-                                            <TextBlock Text="English" VerticalAlignment="Center" />
-                                            <Ellipse Width="6"
-                                                     Height="6"
-                                                     HorizontalAlignment="Right"
-                                                     VerticalAlignment="Center"
-                                                     Fill="{StaticResource AccentWhiteBrush}">
-                                                <Ellipse.Style>
-                                                    <Style TargetType="Ellipse">
-                                                        <Setter Property="Visibility" Value="Collapsed" />
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding IsEnglish}" Value="True">
-                                                                <Setter Property="Visibility" Value="Visible" />
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </Ellipse.Style>
-                                            </Ellipse>
-                                        </Grid>
-                                    </Button>
-
-                                    <Button Style="{StaticResource LanguageOptionButtonStyle}"
-                                            Click="OnLanguageOptionClicked"
-                                            Tag="uk">
-                                        <Grid>
-                                            <TextBlock Text="Українська" VerticalAlignment="Center" />
-                                            <Ellipse Width="6"
-                                                     Height="6"
-                                                     HorizontalAlignment="Right"
-                                                     VerticalAlignment="Center"
-                                                     Fill="{StaticResource AccentWhiteBrush}">
-                                                <Ellipse.Style>
-                                                    <Style TargetType="Ellipse">
-                                                        <Setter Property="Visibility" Value="Collapsed" />
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding IsUkrainian}" Value="True">
-                                                                <Setter Property="Visibility" Value="Visible" />
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </Ellipse.Style>
-                                            </Ellipse>
-                                        </Grid>
-                                    </Button>
-                                </StackPanel>
-                            </Border>
-                        </Popup>
-
-                        <!-- Minimize / Hide to tray -->
                         <Button Style="{StaticResource HeaderIconButtonStyle}"
                                 Click="OnMinimizeClicked"
                                 ToolTip="{Binding Loc[Header_Minimize]}">
@@ -195,7 +172,6 @@
                                   HorizontalAlignment="Center" />
                         </Button>
 
-                        <!-- Close -->
                         <Button Style="{StaticResource CloseIconButtonStyle}"
                                 Click="OnCloseClicked"
                                 ToolTip="{Binding Loc[Header_Close]}">
@@ -211,212 +187,606 @@
                 </Grid>
             </Border>
 
-            <!-- Main Content -->
-            <StackPanel Grid.Row="1" Margin="18,16,18,16">
+            <!-- Page Container (animated on navigation) -->
+            <Grid Grid.Row="1">
 
-                <!-- Live Level Meter Card -->
-                <Border Background="{StaticResource LayerBgBrush}"
-                        BorderBrush="{StaticResource BorderHairlineBrush}"
-                        BorderThickness="1"
-                        CornerRadius="6"
-                        Padding="14,12,14,10">
-                    <StackPanel>
-                        <Grid Margin="0,0,0,8">
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <Ellipse Width="6" Height="6" Margin="0,0,7,0" VerticalAlignment="Center">
-                                    <Ellipse.Style>
-                                        <Style TargetType="Ellipse">
-                                            <Setter Property="Fill" Value="{StaticResource TextPrimaryBrush}" />
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding IsAboveThreshold}" Value="True">
-                                                    <Setter Property="Fill" Value="{StaticResource AlertRedBrush}" />
-                                                </DataTrigger>
-                                                <DataTrigger Binding="{Binding HasDeviceError}" Value="True">
-                                                    <Setter Property="Fill" Value="{StaticResource AlertRedBrush}" />
-                                                </DataTrigger>
-                                                <DataTrigger Binding="{Binding IsPaused}" Value="True">
-                                                    <Setter Property="Fill" Value="{StaticResource TextTertiaryBrush}" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </Ellipse.Style>
-                                </Ellipse>
-                                <TextBlock Text="{Binding MeterStateLabel}" FontSize="10.5" FontWeight="SemiBold">
-                                    <TextBlock.Style>
-                                        <Style TargetType="TextBlock">
+                <!-- ==================== HOME PAGE ==================== -->
+                <Grid x:Name="HomePageView"
+                      Margin="20,18,20,20"
+                      Visibility="{Binding IsHomePage, Converter={StaticResource BoolToVis}}">
+                    <Grid.RenderTransform>
+                        <TranslateTransform x:Name="HomeSlideTransform" Y="0" />
+                    </Grid.RenderTransform>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Status Header (no dots, no container box around volume meter) -->
+                    <Grid Grid.Row="0" Margin="0,0,0,10">
+                        <TextBlock Text="{Binding MeterHeaderTitle}"
+                                   FontSize="19"
+                                   FontWeight="SemiBold"
+                                   VerticalAlignment="Center">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsAboveThreshold}" Value="True">
+                                            <Setter Property="Foreground" Value="{StaticResource AlertRedBrush}" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding IsPaused}" Value="True">
                                             <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding IsAboveThreshold}" Value="True">
-                                                    <Setter Property="Foreground" Value="{StaticResource AlertRedBrush}" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </TextBlock.Style>
-                                </TextBlock>
-                            </StackPanel>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
 
-                            <TextBlock Text="{Binding CurrentDbDisplay}"
-                                       HorizontalAlignment="Right"
-                                       Style="{StaticResource ValueReadoutStyle}"
-                                       FontSize="13.5" />
+                        <TextBlock Text="{Binding CurrentDbDisplay}"
+                                   HorizontalAlignment="Right"
+                                   VerticalAlignment="Center"
+                                   FontSize="15"
+                                   FontWeight="SemiBold"
+                                   Foreground="{StaticResource TextSecondaryBrush}"
+                                   Typography.NumeralAlignment="Tabular" />
+                    </Grid>
+
+                    <!-- Rounded Live Volume Level Bar (frameless, no container box) -->
+                    <controls:LevelMeterControl Grid.Row="1"
+                                                LevelDb="{Binding CurrentDb}"
+                                                ThresholdDb="{Binding ThresholdDb, Mode=TwoWay}"
+                                                SustainProgress="{Binding SustainProgress}"
+                                                IsAboveThreshold="{Binding IsAboveThreshold}"
+                                                IsPaused="{Binding IsPaused}" />
+
+                    <!-- Live Volume History Graph + Calibrate shortcut -->
+                    <Grid Grid.Row="2" Margin="0,14,0,0">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <Grid Grid.Row="0" Margin="0,0,0,6">
+                            <TextBlock Text="{Binding Loc[Meter_GraphCaption]}"
+                                       Foreground="{StaticResource TextSecondaryBrush}"
+                                       FontSize="12"
+                                       VerticalAlignment="Center" />
+                            <Button Style="{StaticResource SecondaryButtonStyle}"
+                                    HorizontalAlignment="Right"
+                                    Padding="10,4"
+                                    FontSize="11.5"
+                                    Content="{Binding Loc[Action_Calibrate]}"
+                                    Command="{Binding OpenCalibrationCommand}" />
                         </Grid>
 
-                        <controls:LevelMeterControl LevelDb="{Binding CurrentDb}"
-                                                    ThresholdDb="{Binding ThresholdDb, Mode=TwoWay}"
-                                                    SustainProgress="{Binding SustainProgress}"
-                                                    IsAboveThreshold="{Binding IsAboveThreshold}"
-                                                    IsPaused="{Binding IsPaused}" />
-                    </StackPanel>
-                </Border>
+                        <controls:VolumeGraphControl x:Name="LiveVolumeGraph"
+                                                     Grid.Row="1"
+                                                     MinHeight="116"
+                                                     ThresholdDb="{Binding ThresholdDb, Mode=TwoWay}"
+                                                     IsAboveThreshold="{Binding IsAboveThreshold}"
+                                                     IsPaused="{Binding IsPaused}" />
+                    </Grid>
 
-                <!-- Input Device Selector -->
-                <StackPanel Margin="0,16,0,0">
-                    <TextBlock Text="{Binding Loc[Device_Label]}"
-                               Style="{StaticResource SectionLabelStyle}"
-                               Margin="0,0,0,6" />
-                    <Grid>
+                    <!-- Quick Threshold Adjust Slider (Discord-inspired layout) -->
+                    <controls:SettingSliderControl Grid.Row="3"
+                                                   Margin="0,16,0,0"
+                                                   Title="{Binding Loc[Settings_Threshold]}"
+                                                   Description="{Binding Loc[Settings_ThresholdHint]}"
+                                                   ValueDisplay="{Binding ThresholdDisplay}"
+                                                   Minimum="-60"
+                                                   Maximum="0"
+                                                   TickFrequency="0.5"
+                                                   TickLabels="-60,-45,-30,-15,0"
+                                                   Value="{Binding ThresholdDb, Mode=TwoWay}" />
+
+                    <!-- Home Actions: Pause & Test Alert -->
+                    <Grid Grid.Row="4" Margin="0,18,0,0">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="8" />
-                            <ColumnDefinition Width="34" />
+                            <ColumnDefinition Width="10" />
+                            <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
 
-                        <ComboBox Grid.Column="0"
-                                  Style="{StaticResource MonochromeComboBoxStyle}"
-                                  ItemsSource="{Binding Devices}"
-                                  SelectedItem="{Binding SelectedDevice}">
-                            <ComboBox.ItemTemplate>
-                                <DataTemplate>
-                                    <TextBlock Text="{Binding DisplayName}"
-                                               TextTrimming="CharacterEllipsis"
-                                               ToolTip="{Binding DisplayName}" />
-                                </DataTemplate>
-                            </ComboBox.ItemTemplate>
-                        </ComboBox>
+                        <Button Grid.Column="0"
+                                Style="{StaticResource SecondaryButtonStyle}"
+                                Content="{Binding PauseButtonLabel}"
+                                Command="{Binding TogglePauseCommand}" />
 
                         <Button Grid.Column="2"
-                                Style="{StaticResource SecondaryButtonStyle}"
-                                Padding="0"
-                                Height="34"
-                                Command="{Binding RefreshDevicesCommand}"
-                                ToolTip="{Binding Loc[Device_RefreshTooltip]}">
-                            <Path Data="M 11,6 A 4.8,4.8 0 1 0 9.8,9.4 M 11,2.6 V 6 H 7.6"
-                                  Stroke="{StaticResource TextSecondaryBrush}"
-                                  StrokeThickness="1.25"
-                                  StrokeStartLineCap="Round"
-                                  StrokeEndLineCap="Round"
-                                  StrokeLineJoin="Round"
-                                  Width="13"
-                                  Height="13"
-                                  Stretch="Uniform" />
-                        </Button>
+                                Style="{StaticResource PrimaryButtonStyle}"
+                                Content="{Binding Loc[Action_TestAlert]}"
+                                Command="{Binding TestAlertCommand}" />
                     </Grid>
-                </StackPanel>
+                </Grid>
 
-                <Border Height="1" Background="{StaticResource BorderHairlineBrush}" Margin="0,16,0,14" />
+                <!-- ==================== SETTINGS PAGE ==================== -->
+                <ScrollViewer x:Name="SettingsPageView"
+                              Visibility="{Binding IsSettingsPage, Converter={StaticResource BoolToVis}}"
+                              VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled"
+                              Padding="0">
+                    <ScrollViewer.Resources>
+                        <Style TargetType="ScrollBar" BasedOn="{StaticResource MonochromeScrollBarStyle}" />
+                    </ScrollViewer.Resources>
+                    <ScrollViewer.RenderTransform>
+                        <TranslateTransform x:Name="SettingsSlideTransform" Y="0" />
+                    </ScrollViewer.RenderTransform>
 
-                <!-- Threshold Slider -->
-                <StackPanel>
-                    <Grid Margin="0,0,0,4">
-                        <TextBlock Text="{Binding Loc[Settings_Threshold]}" Style="{StaticResource SectionLabelStyle}" VerticalAlignment="Center" />
-                        <TextBlock Text="{Binding ThresholdDisplay}" Style="{StaticResource ValueReadoutStyle}" HorizontalAlignment="Right" />
-                    </Grid>
-                    <Slider Style="{StaticResource MonochromeSliderStyle}"
-                            Minimum="-60"
-                            Maximum="0"
-                            TickFrequency="0.5"
-                            IsSnapToTickEnabled="True"
-                            Value="{Binding ThresholdDb, Mode=TwoWay}" />
-                </StackPanel>
+                    <StackPanel Margin="20,18,20,24">
 
-                <!-- Sustain Duration Slider -->
-                <StackPanel Margin="0,12,0,0">
-                    <Grid Margin="0,0,0,4">
-                        <TextBlock Text="{Binding Loc[Settings_Sustain]}" Style="{StaticResource SectionLabelStyle}" VerticalAlignment="Center" />
-                        <TextBlock Text="{Binding SustainDisplay}" Style="{StaticResource ValueReadoutStyle}" HorizontalAlignment="Right" />
-                    </Grid>
-                    <Slider Style="{StaticResource MonochromeSliderStyle}"
-                            Minimum="100"
-                            Maximum="500"
-                            TickFrequency="10"
-                            IsSnapToTickEnabled="True"
-                            Value="{Binding SustainDurationMs, Mode=TwoWay}" />
-                    <TextBlock Text="{Binding Loc[Settings_SustainHint]}" Style="{StaticResource HintTextStyle}" Margin="0,2,0,0" />
-                </StackPanel>
+                        <!-- Section: General -->
+                        <TextBlock Text="{Binding Loc[Section_General]}" Style="{StaticResource PageSectionHeaderStyle}" />
 
-                <!-- Cooldown Duration Slider -->
-                <StackPanel Margin="0,12,0,0">
-                    <Grid Margin="0,0,0,4">
-                        <TextBlock Text="{Binding Loc[Settings_Cooldown]}" Style="{StaticResource SectionLabelStyle}" VerticalAlignment="Center" />
-                        <TextBlock Text="{Binding CooldownDisplay}" Style="{StaticResource ValueReadoutStyle}" HorizontalAlignment="Right" />
-                    </Grid>
-                    <Slider Style="{StaticResource MonochromeSliderStyle}"
-                            Minimum="1.0"
-                            Maximum="5.0"
-                            TickFrequency="0.1"
-                            IsSnapToTickEnabled="True"
-                            Value="{Binding CooldownSeconds, Mode=TwoWay}" />
-                </StackPanel>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,14,0">
+                                <TextBlock Text="{Binding Loc[Settings_Language]}" Style="{StaticResource OptionTitleStyle}" />
+                                <TextBlock Text="{Binding Loc[Settings_LanguageHint]}" Style="{StaticResource OptionDescriptionStyle}" />
+                            </StackPanel>
 
-                <Border Height="1" Background="{StaticResource BorderHairlineBrush}" Margin="0,14,0,14" />
+                            <!-- Globe icon language dropdown -->
+                            <Grid Grid.Column="1" VerticalAlignment="Center">
+                                <ToggleButton x:Name="LanguageMenuToggle"
+                                              ToolTip="{Binding Loc[Header_LanguageTooltip]}"
+                                              MinWidth="132">
+                                    <ToggleButton.Style>
+                                        <Style TargetType="ToggleButton" BasedOn="{StaticResource LanguageTriggerButtonStyle}">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsOpen, ElementName=LanguagePopup}" Value="True">
+                                                    <Setter Property="IsHitTestVisible" Value="False" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </ToggleButton.Style>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <Canvas Grid.Column="0" Width="15" Height="15" VerticalAlignment="Center" Margin="0,0,8,0">
+                                            <Ellipse Width="12.4"
+                                                     Height="12.4"
+                                                     Canvas.Left="1.3"
+                                                     Canvas.Top="1.3"
+                                                     Stroke="{StaticResource TextSecondaryBrush}"
+                                                     StrokeThickness="1.15" />
+                                            <Path Data="M 1.3,7.5 H 13.7 M 7.5,1.3 C 5.5,3.3 5.5,11.7 7.5,13.7 M 7.5,1.3 C 9.5,3.3 9.5,11.7 7.5,13.7"
+                                                  Stroke="{StaticResource TextSecondaryBrush}"
+                                                  StrokeThickness="1.1" />
+                                        </Canvas>
+                                        <TextBlock Grid.Column="1"
+                                                   Text="{Binding CurrentLanguageDisplay}"
+                                                   FontSize="12.5"
+                                                   VerticalAlignment="Center"
+                                                   Margin="0,0,8,0" />
+                                        <Path Grid.Column="2"
+                                              Data="M 2.5,4 L 5.5,7 L 8.5,4"
+                                              Stroke="{StaticResource TextSecondaryBrush}"
+                                              StrokeThickness="1.2"
+                                              StrokeStartLineCap="Round"
+                                              StrokeEndLineCap="Round"
+                                              StrokeLineJoin="Round"
+                                              Width="10"
+                                              Height="10"
+                                              VerticalAlignment="Center" />
+                                    </Grid>
+                                </ToggleButton>
 
-                <!-- Toggle Switches -->
-                <Grid Margin="0,0,0,12">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
-                        <TextBlock Text="{Binding Loc[Settings_SoundAlert]}" Foreground="{StaticResource TextPrimaryBrush}" FontSize="12.5" />
-                        <TextBlock Text="{Binding Loc[Settings_SoundAlertHint]}" Style="{StaticResource HintTextStyle}" Margin="0,1,0,0" />
+                                <Popup x:Name="LanguagePopup"
+                                       PlacementTarget="{Binding ElementName=LanguageMenuToggle}"
+                                       Placement="Bottom"
+                                       VerticalOffset="4"
+                                       StaysOpen="False"
+                                       AllowsTransparency="True"
+                                       PopupAnimation="Fade"
+                                       IsOpen="{Binding IsChecked, ElementName=LanguageMenuToggle, Mode=TwoWay}">
+                                    <Border Width="{Binding ActualWidth, ElementName=LanguageMenuToggle}"
+                                            Background="{StaticResource LayerBgBrush}"
+                                            BorderBrush="{StaticResource BorderStrokeBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="6"
+                                            Padding="4">
+                                        <StackPanel>
+                                            <Button Style="{StaticResource LanguageOptionButtonStyle}"
+                                                    Click="OnLanguageOptionClicked"
+                                                    Tag="en">
+                                                <Grid>
+                                                    <TextBlock Text="English" VerticalAlignment="Center" />
+                                                    <Path Data="M 1.5,5.5 L 4.5,8.5 L 10.5,2"
+                                                          Stroke="{StaticResource AccentWhiteBrush}"
+                                                          StrokeThickness="1.5"
+                                                          StrokeStartLineCap="Round"
+                                                          StrokeEndLineCap="Round"
+                                                          StrokeLineJoin="Round"
+                                                          Width="12"
+                                                          Height="10"
+                                                          HorizontalAlignment="Right"
+                                                          VerticalAlignment="Center"
+                                                          Visibility="{Binding IsEnglish, Converter={StaticResource BoolToVis}}" />
+                                                </Grid>
+                                            </Button>
+
+                                            <Button Style="{StaticResource LanguageOptionButtonStyle}"
+                                                    Click="OnLanguageOptionClicked"
+                                                    Tag="uk">
+                                                <Grid>
+                                                    <TextBlock Text="Українська" VerticalAlignment="Center" />
+                                                    <Path Data="M 1.5,5.5 L 4.5,8.5 L 10.5,2"
+                                                          Stroke="{StaticResource AccentWhiteBrush}"
+                                                          StrokeThickness="1.5"
+                                                          StrokeStartLineCap="Round"
+                                                          StrokeEndLineCap="Round"
+                                                          StrokeLineJoin="Round"
+                                                          Width="12"
+                                                          Height="10"
+                                                          HorizontalAlignment="Right"
+                                                          VerticalAlignment="Center"
+                                                          Visibility="{Binding IsUkrainian, Converter={StaticResource BoolToVis}}" />
+                                                </Grid>
+                                            </Button>
+                                        </StackPanel>
+                                    </Border>
+                                </Popup>
+                            </Grid>
+                        </Grid>
+
+                        <Border Height="1" Background="{StaticResource BorderHairlineBrush}" Margin="0,18,0,16" />
+
+                        <!-- Section: Microphone -->
+                        <TextBlock Text="{Binding Loc[Section_Microphone]}" Style="{StaticResource PageSectionHeaderStyle}" />
+
+                        <StackPanel>
+                            <TextBlock Text="{Binding Loc[Device_Label]}" Style="{StaticResource OptionTitleStyle}" />
+                            <TextBlock Text="{Binding Loc[Device_Description]}" Style="{StaticResource OptionDescriptionStyle}" Margin="0,2,0,8" />
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="8" />
+                                    <ColumnDefinition Width="36" />
+                                </Grid.ColumnDefinitions>
+
+                                <ComboBox Grid.Column="0"
+                                          Style="{StaticResource MonochromeComboBoxStyle}"
+                                          ItemsSource="{Binding Devices}"
+                                          SelectedItem="{Binding SelectedDevice}">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding DisplayName}"
+                                                       TextTrimming="CharacterEllipsis"
+                                                       ToolTip="{Binding DisplayName}" />
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+
+                                <Button Grid.Column="2"
+                                        Style="{StaticResource SecondaryButtonStyle}"
+                                        Padding="0"
+                                        Height="36"
+                                        Command="{Binding RefreshDevicesCommand}"
+                                        ToolTip="{Binding Loc[Device_RefreshTooltip]}">
+                                    <Path Data="M 11,6 A 4.8,4.8 0 1 0 9.8,9.4 M 11,2.6 V 6 H 7.6"
+                                          Stroke="{StaticResource TextSecondaryBrush}"
+                                          StrokeThickness="1.3"
+                                          StrokeStartLineCap="Round"
+                                          StrokeEndLineCap="Round"
+                                          StrokeLineJoin="Round"
+                                          Width="14"
+                                          Height="14"
+                                          Stretch="Uniform" />
+                                </Button>
+                            </Grid>
+                        </StackPanel>
+
+                        <!-- Calibration launcher -->
+                        <Grid Margin="0,16,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,14,0">
+                                <TextBlock Text="{Binding Loc[Settings_CalibrationTitle]}" Style="{StaticResource OptionTitleStyle}" />
+                                <TextBlock Text="{Binding Loc[Settings_CalibrationHint]}" Style="{StaticResource OptionDescriptionStyle}" />
+                            </StackPanel>
+                            <Button Grid.Column="1"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    Padding="14,7"
+                                    VerticalAlignment="Center"
+                                    Content="{Binding Loc[Action_Calibrate]}"
+                                    Command="{Binding OpenCalibrationCommand}" />
+                        </Grid>
+
+                        <controls:SettingSliderControl Margin="0,18,0,0"
+                                                       Title="{Binding Loc[Settings_Threshold]}"
+                                                       Description="{Binding Loc[Settings_ThresholdHint]}"
+                                                       ValueDisplay="{Binding ThresholdDisplay}"
+                                                       Minimum="-60"
+                                                       Maximum="0"
+                                                       TickFrequency="0.5"
+                                                       TickLabels="-60,-45,-30,-15,0"
+                                                       Value="{Binding ThresholdDb, Mode=TwoWay}" />
+
+                        <controls:SettingSliderControl Margin="0,18,0,0"
+                                                       Title="{Binding Loc[Settings_Sustain]}"
+                                                       Description="{Binding Loc[Settings_SustainHint]}"
+                                                       ValueDisplay="{Binding SustainDisplay}"
+                                                       Minimum="100"
+                                                       Maximum="500"
+                                                       TickFrequency="10"
+                                                       TickLabels="100,200,300,400,500"
+                                                       Value="{Binding SustainDurationMs, Mode=TwoWay}" />
+
+                        <Border Height="1" Background="{StaticResource BorderHairlineBrush}" Margin="0,18,0,16" />
+
+                        <!-- Section: Alert -->
+                        <TextBlock Text="{Binding Loc[Section_Alert]}" Style="{StaticResource PageSectionHeaderStyle}" />
+
+                        <Grid Margin="0,0,0,14">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,14,0">
+                                <TextBlock Text="{Binding Loc[Settings_OverlayEnabled]}" Style="{StaticResource OptionTitleStyle}" />
+                                <TextBlock Text="{Binding Loc[Settings_OverlayEnabledHint]}" Style="{StaticResource OptionDescriptionStyle}" />
+                            </StackPanel>
+                            <CheckBox Grid.Column="1"
+                                      Style="{StaticResource MonochromeToggleStyle}"
+                                      VerticalAlignment="Center"
+                                      IsChecked="{Binding OverlayEnabled, Mode=TwoWay}" />
+                        </Grid>
+
+                        <Grid Margin="0,0,0,14" IsEnabled="{Binding OverlayEnabled}">
+                            <Grid.Style>
+                                <Style TargetType="Grid">
+                                    <Setter Property="Opacity" Value="1.0" />
+                                    <Style.Triggers>
+                                        <Trigger Property="IsEnabled" Value="False">
+                                            <Setter Property="Opacity" Value="0.45" />
+                                        </Trigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Grid.Style>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,14,0">
+                                <TextBlock Text="{Binding Loc[Settings_OverlayPulse]}" Style="{StaticResource OptionTitleStyle}" />
+                                <TextBlock Text="{Binding Loc[Settings_OverlayPulseHint]}" Style="{StaticResource OptionDescriptionStyle}" />
+                            </StackPanel>
+                            <CheckBox Grid.Column="1"
+                                      Style="{StaticResource MonochromeToggleStyle}"
+                                      VerticalAlignment="Center"
+                                      IsChecked="{Binding OverlayPulseEnabled, Mode=TwoWay}" />
+                        </Grid>
+
+                        <Grid Margin="0,0,0,16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,14,0">
+                                <TextBlock Text="{Binding Loc[Settings_SoundAlert]}" Style="{StaticResource OptionTitleStyle}" />
+                                <TextBlock Text="{Binding Loc[Settings_SoundAlertHint]}" Style="{StaticResource OptionDescriptionStyle}" />
+                            </StackPanel>
+                            <CheckBox Grid.Column="1"
+                                      Style="{StaticResource MonochromeToggleStyle}"
+                                      VerticalAlignment="Center"
+                                      IsChecked="{Binding SoundAlertEnabled, Mode=TwoWay}" />
+                        </Grid>
+
+                        <controls:SettingSliderControl Title="{Binding Loc[Settings_Cooldown]}"
+                                                       Description="{Binding Loc[Settings_CooldownHint]}"
+                                                       ValueDisplay="{Binding CooldownDisplay}"
+                                                       Minimum="1.0"
+                                                       Maximum="5.0"
+                                                       TickFrequency="0.1"
+                                                       TickLabels="1.0,2.0,3.0,4.0,5.0"
+                                                       Value="{Binding CooldownSeconds, Mode=TwoWay}" />
+
+                        <Border Height="1" Background="{StaticResource BorderHairlineBrush}" Margin="0,18,0,16" />
+
+                        <!-- Section: Windows -->
+                        <TextBlock Text="{Binding Loc[Section_Windows]}" Style="{StaticResource PageSectionHeaderStyle}" />
+
+                        <Grid Margin="0,0,0,14">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,14,0">
+                                <TextBlock Text="{Binding Loc[Settings_StartWithWindows]}" Style="{StaticResource OptionTitleStyle}" />
+                                <TextBlock Text="{Binding Loc[Settings_StartWithWindowsHint]}" Style="{StaticResource OptionDescriptionStyle}" />
+                            </StackPanel>
+                            <CheckBox Grid.Column="1"
+                                      Style="{StaticResource MonochromeToggleStyle}"
+                                      VerticalAlignment="Center"
+                                      IsChecked="{Binding StartWithWindows, Mode=TwoWay}" />
+                        </Grid>
+
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,14,0">
+                                <TextBlock Text="{Binding Loc[Settings_MinimizeToTray]}" Style="{StaticResource OptionTitleStyle}" />
+                                <TextBlock Text="{Binding Loc[Settings_MinimizeToTrayHint]}" Style="{StaticResource OptionDescriptionStyle}" />
+                            </StackPanel>
+                            <CheckBox Grid.Column="1"
+                                      Style="{StaticResource MonochromeToggleStyle}"
+                                      VerticalAlignment="Center"
+                                      IsChecked="{Binding MinimizeToTray, Mode=TwoWay}" />
+                        </Grid>
                     </StackPanel>
-                    <CheckBox Grid.Column="1"
-                              Style="{StaticResource MonochromeToggleStyle}"
-                              VerticalAlignment="Center"
-                              IsChecked="{Binding SoundAlertEnabled, Mode=TwoWay}" />
-                </Grid>
+                </ScrollViewer>
 
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
-                        <TextBlock Text="{Binding Loc[Settings_MinimizeToTray]}" Foreground="{StaticResource TextPrimaryBrush}" FontSize="12.5" />
-                        <TextBlock Text="{Binding Loc[Settings_MinimizeToTrayHint]}" Style="{StaticResource HintTextStyle}" Margin="0,1,0,0" />
+                <!-- ==================== CALIBRATION PAGE ==================== -->
+                <Grid x:Name="CalibrationPageView"
+                      Margin="20,18,20,20"
+                      Visibility="{Binding IsCalibrationPage, Converter={StaticResource BoolToVis}}">
+                    <Grid.RenderTransform>
+                        <TranslateTransform x:Name="CalibrationSlideTransform" Y="0" />
+                    </Grid.RenderTransform>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Live readout + rounded meter during calibration -->
+                    <Grid Grid.Row="0" Margin="0,0,0,10">
+                        <TextBlock Text="{Binding Loc[Calib_Title]}"
+                                   FontSize="18"
+                                   FontWeight="SemiBold"
+                                   Foreground="{StaticResource TextPrimaryBrush}"
+                                   VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding CurrentDbDisplay}"
+                                   HorizontalAlignment="Right"
+                                   VerticalAlignment="Center"
+                                   FontSize="14.5"
+                                   FontWeight="SemiBold"
+                                   Foreground="{StaticResource TextSecondaryBrush}"
+                                   Typography.NumeralAlignment="Tabular" />
+                    </Grid>
+
+                    <controls:LevelMeterControl Grid.Row="1"
+                                                IsHitTestVisible="False"
+                                                LevelDb="{Binding CurrentDb}"
+                                                ThresholdDb="{Binding ThresholdDb, Mode=OneWay}"
+                                                SustainProgress="0"
+                                                IsAboveThreshold="False"
+                                                IsPaused="False" />
+
+                    <!-- Guided step card / results summary -->
+                    <StackPanel Grid.Row="2" VerticalAlignment="Center" Margin="0,12,0,12">
+                        <TextBlock Text="{Binding CalibrationStepBadge}"
+                                   Foreground="{StaticResource TextTertiaryBrush}"
+                                   FontSize="12"
+                                   FontWeight="SemiBold"
+                                   Margin="0,0,0,6"
+                                   Visibility="{Binding IsCalibrationRunning, Converter={StaticResource BoolToVis}}" />
+
+                        <TextBlock Text="{Binding CalibrationHeading}"
+                                   Foreground="{StaticResource TextPrimaryBrush}"
+                                   FontSize="17"
+                                   FontWeight="SemiBold"
+                                   Margin="0,0,0,6" />
+
+                        <TextBlock Text="{Binding CalibrationBody}"
+                                   Foreground="{StaticResource TextSecondaryBrush}"
+                                   FontSize="12.5"
+                                   LineHeight="19"
+                                   TextWrapping="Wrap" />
+
+                        <!-- Rounded calibration step progress bar -->
+                        <ProgressBar Margin="0,18,0,0"
+                                     Style="{StaticResource MonochromeProgressBarStyle}"
+                                     Minimum="0"
+                                     Maximum="1"
+                                     Value="{Binding CalibrationProgress, Mode=OneWay}"
+                                     Visibility="{Binding IsCalibrationRunning, Converter={StaticResource BoolToVis}}" />
+
+                        <!-- Low-signal warning -->
+                        <Border Margin="0,14,0,0"
+                                Padding="12,10"
+                                CornerRadius="6"
+                                Background="#24E5484D"
+                                BorderBrush="#66E5484D"
+                                BorderThickness="1"
+                                Visibility="{Binding CalibrationLowSignal, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="{Binding Loc[Calib_LowSignalWarning]}"
+                                       Foreground="#FF8D91"
+                                       FontSize="12"
+                                       TextWrapping="Wrap" />
+                        </Border>
+
+                        <!-- Completed metrics grid -->
+                        <Grid Margin="0,16,0,0"
+                              Visibility="{Binding IsCalibrationCompleted, Converter={StaticResource BoolToVis}}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="10" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="10" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <Border Grid.Row="0" Grid.Column="0" Background="{StaticResource LayerBgBrush}" BorderBrush="{StaticResource BorderHairlineBrush}" BorderThickness="1" CornerRadius="6" Padding="12,10">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Loc[Calib_MeasuredNormal]}" Foreground="{StaticResource TextSecondaryBrush}" FontSize="11.5" />
+                                    <TextBlock Text="{Binding CalibrationNormalDisplay}" Foreground="{StaticResource TextPrimaryBrush}" FontSize="15" FontWeight="SemiBold" Margin="0,3,0,0" Typography.NumeralAlignment="Tabular" />
+                                </StackPanel>
+                            </Border>
+
+                            <Border Grid.Row="0" Grid.Column="2" Background="{StaticResource LayerBgBrush}" BorderBrush="{StaticResource BorderHairlineBrush}" BorderThickness="1" CornerRadius="6" Padding="12,10">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Loc[Calib_MeasuredLoud]}" Foreground="{StaticResource TextSecondaryBrush}" FontSize="11.5" />
+                                    <TextBlock Text="{Binding CalibrationLoudDisplay}" Foreground="{StaticResource TextPrimaryBrush}" FontSize="15" FontWeight="SemiBold" Margin="0,3,0,0" Typography.NumeralAlignment="Tabular" />
+                                </StackPanel>
+                            </Border>
+
+                            <Border Grid.Row="2" Grid.Column="0" Background="{StaticResource LayerBgBrush}" BorderBrush="{StaticResource BorderStrokeBrush}" BorderThickness="1" CornerRadius="6" Padding="12,10">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Loc[Calib_RecommendedThreshold]}" Foreground="{StaticResource TextSecondaryBrush}" FontSize="11.5" />
+                                    <TextBlock Text="{Binding CalibrationThresholdDisplay}" Foreground="{StaticResource AccentWhiteBrush}" FontSize="15" FontWeight="SemiBold" Margin="0,3,0,0" Typography.NumeralAlignment="Tabular" />
+                                </StackPanel>
+                            </Border>
+
+                            <Border Grid.Row="2" Grid.Column="2" Background="{StaticResource LayerBgBrush}" BorderBrush="{StaticResource BorderStrokeBrush}" BorderThickness="1" CornerRadius="6" Padding="12,10">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Loc[Calib_RecommendedSustain]}" Foreground="{StaticResource TextSecondaryBrush}" FontSize="11.5" />
+                                    <TextBlock Text="{Binding CalibrationSustainDisplay}" Foreground="{StaticResource AccentWhiteBrush}" FontSize="15" FontWeight="SemiBold" Margin="0,3,0,0" Typography.NumeralAlignment="Tabular" />
+                                </StackPanel>
+                            </Border>
+                        </Grid>
                     </StackPanel>
-                    <CheckBox Grid.Column="1"
-                              Style="{StaticResource MonochromeToggleStyle}"
-                              VerticalAlignment="Center"
-                              IsChecked="{Binding MinimizeToTray, Mode=TwoWay}" />
+
+                    <!-- Calibration Footer Actions -->
+                    <Grid Grid.Row="3">
+                        <!-- Idle buttons -->
+                        <Grid Visibility="{Binding IsCalibrationIdle, Converter={StaticResource BoolToVis}}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="10" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Button Grid.Column="0" Style="{StaticResource SecondaryButtonStyle}" Content="{Binding Loc[Calib_Cancel]}" Command="{Binding CancelCalibrationCommand}" />
+                            <Button Grid.Column="2" Style="{StaticResource PrimaryButtonStyle}" Content="{Binding Loc[Calib_Start]}" Command="{Binding StartCalibrationCommand}" />
+                        </Grid>
+
+                        <!-- Running cancel button -->
+                        <Button Style="{StaticResource SecondaryButtonStyle}"
+                                Content="{Binding Loc[Calib_Cancel]}"
+                                Command="{Binding CancelCalibrationCommand}"
+                                Visibility="{Binding IsCalibrationRunning, Converter={StaticResource BoolToVis}}" />
+
+                        <!-- Completed buttons -->
+                        <Grid Visibility="{Binding IsCalibrationCompleted, Converter={StaticResource BoolToVis}}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="10" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Button Grid.Column="0" Style="{StaticResource SecondaryButtonStyle}" Content="{Binding Loc[Calib_Retry]}" Command="{Binding StartCalibrationCommand}" />
+                            <Button Grid.Column="2" Style="{StaticResource PrimaryButtonStyle}" Content="{Binding Loc[Calib_Apply]}" Command="{Binding ApplyCalibrationCommand}" />
+                        </Grid>
+                    </Grid>
                 </Grid>
 
-                <!-- Bottom Action Row -->
-                <Grid Margin="0,18,0,0">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="10" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-
-                    <Button Grid.Column="0"
-                            Style="{StaticResource SecondaryButtonStyle}"
-                            Content="{Binding PauseButtonLabel}"
-                            Command="{Binding TogglePauseCommand}" />
-
-                    <Button Grid.Column="2"
-                            Style="{StaticResource PrimaryButtonStyle}"
-                            Content="{Binding Loc[Action_TestAlert]}"
-                            Command="{Binding TestAlertCommand}" />
-                </Grid>
-
-                <!-- Subtle Status Line -->
-                <TextBlock Text="{Binding StatusText}"
-                           Margin="0,12,0,0"
-                           HorizontalAlignment="Center"
-                           FontSize="11"
-                           Foreground="{StaticResource TextTertiaryBrush}" />
-            </StackPanel>
+            </Grid>
         </Grid>
     </Border>
 </Window>
