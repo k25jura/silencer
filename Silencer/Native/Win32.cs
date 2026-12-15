@@ -112,6 +112,64 @@ public static class Win32
     [DllImport("uxtheme.dll", EntryPoint = "#136", SetLastError = true)]
     private static extern void FlushMenuThemes();
 
+    [DllImport("shell32.dll")]
+    private static extern int SHQueryUserNotificationState(out int pquns);
+
+    [DllImport("ntdll.dll")]
+    private static extern int RtlQueryWnfStateData(
+        out uint changeStamp,
+        ref ulong stateName,
+        IntPtr callback,
+        IntPtr callbackContext,
+        IntPtr buffer,
+        ref uint bufferSize);
+
+    public static bool IsDoNotDisturbActive()
+    {
+        try
+        {
+            // WNF_SHEL_QUIET_MOMENT_SHELL_MODE_CHANGED (Windows 10/11 Focus Assist / Do Not Disturb)
+            ulong stateName = 0x0D83063EA3BC1875UL;
+            uint bufferSize = sizeof(int);
+            IntPtr buffer = Marshal.AllocHGlobal(sizeof(int));
+            try
+            {
+                int status = RtlQueryWnfStateData(out _, ref stateName, IntPtr.Zero, IntPtr.Zero, buffer, ref bufferSize);
+                if (status == 0 && bufferSize >= sizeof(int))
+                {
+                    int focusAssistState = Marshal.ReadInt32(buffer);
+                    if (focusAssistState != 0)
+                    {
+                        return true;
+                    }
+                }
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(buffer);
+            }
+        }
+        catch
+        {
+            // Ignore on Windows versions where WNF query is unavailable.
+        }
+
+        try
+        {
+            // QUNS_BUSY = 2, QUNS_RUNNING_D3D_FULL_SCREEN = 3, QUNS_PRESENTATION_MODE = 4, QUNS_QUIET_TIME = 7
+            if (SHQueryUserNotificationState(out int state) == 0)
+            {
+                return state is 2 or 3 or 4 or 7;
+            }
+        }
+        catch
+        {
+            // Fall through if Shell query fails.
+        }
+
+        return false;
+    }
+
     public static void EnableNativeDarkMenus()
     {
         try

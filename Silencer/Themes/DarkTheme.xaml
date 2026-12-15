@@ -22,6 +22,7 @@
     <Color x:Key="AccentWhiteHoverColor">#D8D8DC</Color>
     <Color x:Key="AlertRedColor">#E5484D</Color>
     <Color x:Key="AlertRedSoftColor">#2CE5484D</Color>
+    <Color x:Key="UpdateBlueColor">#4CC2FF</Color>
 
     <SolidColorBrush x:Key="BgOuterBrush" Color="{StaticResource BgOuterColor}" />
     <SolidColorBrush x:Key="WindowBgBrush" Color="{StaticResource WindowBgColor}" />
@@ -40,6 +41,7 @@
     <SolidColorBrush x:Key="AccentWhiteHoverBrush" Color="{StaticResource AccentWhiteHoverColor}" />
     <SolidColorBrush x:Key="AlertRedBrush" Color="{StaticResource AlertRedColor}" />
     <SolidColorBrush x:Key="AlertRedSoftBrush" Color="{StaticResource AlertRedSoftColor}" />
+    <SolidColorBrush x:Key="UpdateBlueBrush" Color="{StaticResource UpdateBlueColor}" />
 
     <Style x:Key="PageSectionHeaderStyle" TargetType="TextBlock">
         <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />

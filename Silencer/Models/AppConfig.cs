@@ -38,6 +38,8 @@ public sealed class AppConfig
     public const double MaxNotificationVolume = 1.0;
     public const double DefaultNotificationVolume = 0.7;
 
+    public const string DefaultScheduleStart = "22:00";
+    public const string DefaultScheduleEnd = "08:00";
     public const string DefaultLanguage = "en";
 
     public string? DeviceId { get; set; }
@@ -46,6 +48,10 @@ public sealed class AppConfig
     public bool SoundAlertEnabled { get; set; } = true;
     public double CooldownSeconds { get; set; } = DefaultCooldownSeconds;
     public bool MinimizeToTray { get; set; } = true;
+    public bool WindowsNotificationsEnabled { get; set; } = true;
+    public bool ScheduleEnabled { get; set; }
+    public string ScheduleStartTime { get; set; } = DefaultScheduleStart;
+    public string ScheduleEndTime { get; set; } = DefaultScheduleEnd;
     public bool OverlayEnabled { get; set; } = true;
     public bool OverlayPulseEnabled { get; set; } = true;
     public bool KeepOverlayUntilSoundEnds { get; set; }
@@ -85,6 +91,10 @@ public sealed class AppConfig
             SoundAlertEnabled = SoundAlertEnabled,
             CooldownSeconds = Math.Round(cooldown, 1),
             MinimizeToTray = MinimizeToTray,
+            WindowsNotificationsEnabled = WindowsNotificationsEnabled,
+            ScheduleEnabled = ScheduleEnabled,
+            ScheduleStartTime = Services.ScheduleEvaluator.NormalizeTimeString(ScheduleStartTime, DefaultScheduleStart),
+            ScheduleEndTime = Services.ScheduleEvaluator.NormalizeTimeString(ScheduleEndTime, DefaultScheduleEnd),
             OverlayEnabled = OverlayEnabled,
             OverlayPulseEnabled = OverlayPulseEnabled,
             KeepOverlayUntilSoundEnds = KeepOverlayUntilSoundEnds,

@@ -120,11 +120,19 @@ public sealed class MainViewModelTests : IDisposable
             Task.FromResult(result);
     }
 
+    private sealed class RecordingNotificationService : IWindowsNotificationService
+    {
+        public List<(string Title, string Message, Action? OnClicked)> Sent { get; } = [];
+        public void ShowNotification(string title, string message, Action? onClicked = null) =>
+            Sent.Add((title, message, onClicked));
+    }
+
     private sealed class FakeStartupService : IStartupService
     {
         public bool Enabled { get; set; }
         public bool IsEnabled() => Enabled;
         public void SetEnabled(bool enabled) => Enabled = enabled;
+        public void SyncExecutablePathIfEnabled() { }
     }
 
     [Fact]
@@ -428,5 +436,61 @@ public sealed class MainViewModelTests : IDisposable
         vm.CheckForUpdatesCommand.Execute(null);
 
         Assert.Equal("https://github.com/k25jura/silencer/releases/tag/v1.2.0", openedUrl);
+    }
+
+    [Fact]
+    public async Task WindowsNotifications_NotifyOnToggleScheduleAndUpdate_AndRespectToggleOff()
+    {
+        var currentTime = new TimeSpan(21, 55, 0);
+        var configService = new ConfigService(_configPath);
+        var monitor = new FakeAudioMonitor();
+        var notifications = new RecordingNotificationService();
+        using var sound = new SoundAlertService(() => TimeSpan.Zero, new CountingSoundBackend());
+        var loc = new LocalizationService("en");
+        var checker = new StubUpdateChecker(new UpdateCheckResult(
+            UpdateCheckStatus.UpdateAvailable,
+            "v1.3.0",
+            "https://github.com/k25jura/silencer/releases/tag/v1.3.0"));
+
+        using var vm = new MainViewModel(
+            monitor,
+            sound,
+            configService,
+            loc,
+            a => a(),
+            new FakeStartupService(),
+            checker,
+            notifications,
+            () => currentTime);
+
+        // Manual pause/resume triggers Windows notifications
+        vm.TogglePauseCommand.Execute(null);
+        Assert.Single(notifications.Sent);
+        Assert.Contains("paused", notifications.Sent[0].Title, StringComparison.OrdinalIgnoreCase);
+
+        // Schedule enabled at 21:55 for 22:00-08:00 stays paused until 22:00
+        vm.ScheduleStartTime = "22:00";
+        vm.ScheduleEndTime = "08:00";
+        vm.ScheduleEnabled = true;
+        Assert.False(vm.IsMonitoring);
+
+        // Cross into 22:00 -> schedule auto-enables monitoring & sends notification
+        currentTime = new TimeSpan(22, 0, 0);
+        vm.EvaluateScheduleTick();
+        Assert.True(vm.IsMonitoring);
+        Assert.Equal(2, notifications.Sent.Count);
+
+        // Update available triggers clickable notification pointing to releases
+        string? openedUrl = null;
+        vm.OpenReleasePageRequested += (_, url) => openedUrl = url;
+        await vm.CheckForUpdatesAsync(isBackground: true);
+        Assert.Equal(3, notifications.Sent.Count);
+        notifications.Sent[2].OnClicked?.Invoke();
+        Assert.Equal("https://github.com/k25jura/silencer/releases/tag/v1.3.0", openedUrl);
+
+        // Disabling Windows notifications suppresses subsequent notifications
+        vm.WindowsNotificationsEnabled = false;
+        vm.TogglePauseCommand.Execute(null);
+        Assert.Equal(3, notifications.Sent.Count);
     }
 }

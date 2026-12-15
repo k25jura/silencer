@@ -53,18 +53,18 @@ public partial class App : Application
 
         _audioMonitor = new AudioMonitorService();
         _soundAlert = new SoundAlertService();
+        _trayIcon = new TrayIconService(localization);
         _viewModel = new MainViewModel(
             _audioMonitor,
             _soundAlert,
             configService,
             localization,
-            action => Dispatcher.BeginInvoke(DispatcherPriority.Render, action));
+            action => Dispatcher.BeginInvoke(DispatcherPriority.Render, action),
+            notificationService: _trayIcon);
 
         _overlayWindow = new OverlayWindow(localization);
         _mainWindow = new MainWindow(_viewModel);
         MainWindow = _mainWindow;
-
-        _trayIcon = new TrayIconService(localization);
 
         _viewModel.AlertVisualRequested += (_, args) =>
             _overlayWindow?.ShowAlert(args.PulseEnabled, args.Position, args.HoldUntilSoundEnds);

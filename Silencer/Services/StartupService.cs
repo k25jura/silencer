@@ -5,6 +5,7 @@ namespace Silencer.Services;
 public interface IStartupRegistryStore
 {
     string? GetRunValue(string valueName);
+    IReadOnlyDictionary<string, string> GetAllRunValues();
     void SetRunValue(string valueName, string command);
     void DeleteRunValue(string valueName);
     byte[]? GetStartupApprovedValue(string valueName);
@@ -20,6 +21,26 @@ internal sealed class WindowsStartupRegistryStore : IStartupRegistryStore
     {
         using var key = Registry.CurrentUser.OpenSubKey(RunKeyPath, writable: false);
         return key?.GetValue(valueName) as string;
+    }
+
+    public IReadOnlyDictionary<string, string> GetAllRunValues()
+    {
+        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        using var key = Registry.CurrentUser.OpenSubKey(RunKeyPath, writable: false);
+        if (key is null)
+        {
+            return result;
+        }
+
+        foreach (var name in key.GetValueNames())
+        {
+            if (key.GetValue(name) is string value)
+            {
+                result[name] = value;
+            }
+        }
+
+        return result;
     }
 
     public void SetRunValue(string valueName, string command)
@@ -51,6 +72,7 @@ public interface IStartupService
 {
     bool IsEnabled();
     void SetEnabled(bool enabled);
+    void SyncExecutablePathIfEnabled();
 }
 
 public sealed class StartupService : IStartupService
@@ -100,20 +122,134 @@ public sealed class StartupService : IStartupService
     {
         if (enabled)
         {
-            var exePath = _executablePathProvider();
-            if (string.IsNullOrWhiteSpace(exePath))
+            var command = BuildQuotedCommand();
+            if (command is null)
             {
                 return;
             }
 
-            var command = $"\"{exePath.Trim('\"')}\"";
+            CleanupDuplicateSilencerEntries();
             _store.SetRunValue(_valueName, command);
             _store.DeleteStartupApprovedValue(_valueName);
         }
         else
         {
+            CleanupDuplicateSilencerEntries();
             _store.DeleteRunValue(_valueName);
             _store.DeleteStartupApprovedValue(_valueName);
         }
+    }
+
+    /// <summary>
+    /// If startup is currently enabled (and not disabled via Task Manager), updates the Run entry
+    /// to point to the currently running executable and cleans up any legacy duplicate Silencer entries.
+    /// </summary>
+    public void SyncExecutablePathIfEnabled()
+    {
+        try
+        {
+            var desiredCommand = BuildQuotedCommand();
+            if (desiredCommand is null)
+            {
+                return;
+            }
+
+            bool hadDuplicateEnabled = false;
+            foreach (var kv in _store.GetAllRunValues())
+            {
+                if (string.Equals(kv.Key, _valueName, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                if (PointsToSilencerExecutable(kv.Value))
+                {
+                    var dupApproved = _store.GetStartupApprovedValue(kv.Key);
+                    bool dupDisabled = dupApproved is { Length: > 0 } && (dupApproved[0] & 0x01) != 0;
+                    if (!dupDisabled)
+                    {
+                        hadDuplicateEnabled = true;
+                    }
+
+                    _store.DeleteRunValue(kv.Key);
+                    _store.DeleteStartupApprovedValue(kv.Key);
+                }
+            }
+
+            var currentRunValue = _store.GetRunValue(_valueName);
+            var approved = _store.GetStartupApprovedValue(_valueName);
+            bool disabledInTaskManager = approved is { Length: > 0 } && (approved[0] & 0x01) != 0;
+
+            if (disabledInTaskManager)
+            {
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(currentRunValue))
+            {
+                if (hadDuplicateEnabled)
+                {
+                    _store.SetRunValue(_valueName, desiredCommand);
+                    _store.DeleteStartupApprovedValue(_valueName);
+                }
+
+                return;
+            }
+
+            if (!string.Equals(currentRunValue.Trim(), desiredCommand, StringComparison.OrdinalIgnoreCase))
+            {
+                _store.SetRunValue(_valueName, desiredCommand);
+            }
+        }
+        catch
+        {
+            // Never crash startup on registry access issues.
+        }
+    }
+
+    private void CleanupDuplicateSilencerEntries()
+    {
+        foreach (var kv in _store.GetAllRunValues())
+        {
+            if (string.Equals(kv.Key, _valueName, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (PointsToSilencerExecutable(kv.Value))
+            {
+                _store.DeleteRunValue(kv.Key);
+                _store.DeleteStartupApprovedValue(kv.Key);
+            }
+        }
+    }
+
+    private string? BuildQuotedCommand()
+    {
+        var exePath = _executablePathProvider();
+        if (string.IsNullOrWhiteSpace(exePath))
+        {
+            return null;
+        }
+
+        var trimmed = exePath.Trim('\"');
+        // Avoid registering generic dotnet.exe host if launched via `dotnet Silencer.dll`.
+        if (trimmed.EndsWith("dotnet.exe", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        return $"\"{trimmed}\"";
+    }
+
+    private static bool PointsToSilencerExecutable(string command)
+    {
+        if (string.IsNullOrWhiteSpace(command))
+        {
+            return false;
+        }
+
+        var unquoted = command.Trim().Trim('\"');
+        return unquoted.EndsWith("Silencer.exe", StringComparison.OrdinalIgnoreCase);
     }
 }

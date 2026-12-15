@@ -42,6 +42,7 @@ public sealed class WpfOverlayIntegrationTests
     private sealed class NullStartupStore : IStartupRegistryStore
     {
         public string? GetRunValue(string valueName) => null;
+        public IReadOnlyDictionary<string, string> GetAllRunValues() => new Dictionary<string, string>();
         public void SetRunValue(string valueName, string command) { }
         public void DeleteRunValue(string valueName) { }
         public byte[]? GetStartupApprovedValue(string valueName) => null;

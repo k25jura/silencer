@@ -36,10 +36,29 @@ internal sealed class NaudioAlertPlayerBackend : ISoundPlayerBackend, IDisposabl
 
     public void PlayWav(byte[] wavBytes, float volume, Action? onFinished = null)
     {
-        var ms = new MemoryStream(wavBytes, writable: false);
-        var reader = new WaveFileReader(ms);
-        var sampleProvider = reader.ToSampleProvider();
-        StartSamplePlayback(sampleProvider, volume, fadeInMs: 12, fadeOutMs: 220, [reader, ms], onFinished);
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                var ms = new MemoryStream(wavBytes, writable: false);
+                var reader = new WaveFileReader(ms);
+                var sampleProvider = reader.ToSampleProvider();
+                // Built-in WAVs already have a clickless cosine attack/release; pad lead-in & tail silence to prevent driver hitches.
+                StartSamplePlayback(
+                    sampleProvider,
+                    volume,
+                    fadeInMs: 0,
+                    fadeOutMs: 220,
+                    leadInSilenceMs: 25,
+                    tailSilenceMs: 90,
+                    [reader, ms],
+                    onFinished);
+            }
+            catch
+            {
+                onFinished?.Invoke();
+            }
+        });
     }
 
     public void PlayFile(string filePath, float volume, Action? onFinished = null)
@@ -49,8 +68,26 @@ internal sealed class NaudioAlertPlayerBackend : ISoundPlayerBackend, IDisposabl
             throw new FileNotFoundException("Custom alert audio file not found.", filePath);
         }
 
-        var reader = new AudioFileReader(filePath);
-        StartSamplePlayback(reader, volume, fadeInMs: 45, fadeOutMs: 280, [reader], onFinished);
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                var reader = new AudioFileReader(filePath);
+                StartSamplePlayback(
+                    reader,
+                    volume,
+                    fadeInMs: 30,
+                    fadeOutMs: 240,
+                    leadInSilenceMs: 25,
+                    tailSilenceMs: 95,
+                    [reader],
+                    onFinished);
+            }
+            catch
+            {
+                onFinished?.Invoke();
+            }
+        });
     }
 
     public void PlayFallback(Action? onFinished = null)
@@ -92,11 +129,13 @@ internal sealed class NaudioAlertPlayerBackend : ISoundPlayerBackend, IDisposabl
         float volume,
         int fadeInMs,
         int fadeOutMs,
+        int leadInSilenceMs,
+        int tailSilenceMs,
         IDisposable[] resources,
         Action? onFinished)
     {
-        var fader = new AlertAudioSampleProvider(source, volume, fadeInMs, fadeOutMs);
-        var output = new WaveOutEvent { DesiredLatency = 60 };
+        var fader = new AlertAudioSampleProvider(source, volume, fadeInMs, fadeOutMs, leadInSilenceMs, tailSilenceMs);
+        var output = new WaveOutEvent { DesiredLatency = 150, NumberOfBuffers = 3 };
         var playback = new ActivePlayback(output, fader, resources);
 
         try

@@ -12,7 +12,12 @@ public enum TrayVisualState
     Paused
 }
 
-public sealed class TrayIconService : IDisposable
+public interface IWindowsNotificationService
+{
+    void ShowNotification(string title, string message, Action? onClicked = null);
+}
+
+public sealed class TrayIconService : IWindowsNotificationService, IDisposable
 {
     private const uint CmdToggleWindow = 1001;
     private const uint CmdTogglePause = 1002;
@@ -24,6 +29,7 @@ public sealed class TrayIconService : IDisposable
     private readonly MenuOwnerWindow _menuOwner;
 
     private Icon? _currentIcon;
+    private Action? _pendingNotificationAction;
     private TrayVisualState _visualState = TrayVisualState.Monitoring;
     private bool _isWindowVisible = true;
     private bool _isPaused;
@@ -47,6 +53,8 @@ public sealed class TrayIconService : IDisposable
         };
         _notifyIcon.DoubleClick += (_, _) => ToggleWindowRequested?.Invoke(this, EventArgs.Empty);
         _notifyIcon.MouseUp += OnNotifyIconMouseUp;
+        _notifyIcon.BalloonTipClicked += OnBalloonTipClicked;
+        _notifyIcon.BalloonTipClosed += (_, _) => _pendingNotificationAction = null;
 
         ApplyIcon(TrayVisualState.Monitoring);
         RefreshTooltip();
@@ -75,6 +83,30 @@ public sealed class TrayIconService : IDisposable
         }
 
         RefreshTooltip();
+    }
+
+    public void ShowNotification(string title, string message, Action? onClicked = null)
+    {
+        if (_disposed || Win32.IsDoNotDisturbActive())
+        {
+            return;
+        }
+
+        _pendingNotificationAction = onClicked;
+        try
+        {
+            _notifyIcon.ShowBalloonTip(4000, title, message, WinForms.ToolTipIcon.None);
+        }
+        catch
+        {
+            _pendingNotificationAction = null;
+        }
+    }
+
+    private void OnBalloonTipClicked(object? sender, EventArgs e)
+    {
+        var action = Interlocked.Exchange(ref _pendingNotificationAction, null);
+        action?.Invoke();
     }
 
     private void OnNotifyIconMouseUp(object? sender, WinForms.MouseEventArgs e)

@@ -45,10 +45,13 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private readonly LocalizationService _loc;
     private readonly IStartupService _startupService;
     private readonly IUpdateCheckService _updateCheckService;
+    private readonly IWindowsNotificationService? _notificationService;
+    private readonly Func<TimeSpan> _timeOfDayProvider;
     private readonly Action<Action> _uiInvoke;
     private readonly System.Threading.Timer _saveDebounceTimer;
     private readonly System.Threading.Timer _calibrationTimer;
     private readonly System.Threading.Timer _resetConfirmTimer;
+    private readonly System.Threading.Timer _scheduleTimer;
     private readonly List<CalibrationSample> _calibrationSamples = [];
 
     private AudioLevelEventArgs? _pendingLevel;
@@ -78,6 +81,11 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private double _notificationVolume = AppConfig.DefaultNotificationVolume;
     private string? _customSoundPath;
     private bool _minimizeToTray = true;
+    private bool _windowsNotificationsEnabled = true;
+    private bool _scheduleEnabled;
+    private string _scheduleStartTime = AppConfig.DefaultScheduleStart;
+    private string _scheduleEndTime = AppConfig.DefaultScheduleEnd;
+    private bool? _lastScheduledActive;
     private bool _overlayEnabled = true;
     private bool _overlayPulseEnabled = true;
     private bool _keepOverlayUntilSoundEnds;
@@ -88,6 +96,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     private UpdateCheckStatus _updateStatus = UpdateCheckStatus.Idle;
     private string? _latestReleaseVersion;
+    private string? _notifiedUpdateVersion;
     private string _latestReleaseUrl = UpdateCheckService.ReleasesPageUrl;
 
     private CalibrationPhase _calibrationPhase = CalibrationPhase.Idle;
@@ -109,7 +118,9 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         LocalizationService localization,
         Action<Action> uiInvoke,
         IStartupService? startupService = null,
-        IUpdateCheckService? updateCheckService = null)
+        IUpdateCheckService? updateCheckService = null,
+        IWindowsNotificationService? notificationService = null,
+        Func<TimeSpan>? timeOfDayProvider = null)
     {
         _audioMonitor = audioMonitor ?? throw new ArgumentNullException(nameof(audioMonitor));
         _soundAlert = soundAlert ?? throw new ArgumentNullException(nameof(soundAlert));
@@ -118,6 +129,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _uiInvoke = uiInvoke ?? throw new ArgumentNullException(nameof(uiInvoke));
         _startupService = startupService ?? new StartupService();
         _updateCheckService = updateCheckService ?? new UpdateCheckService();
+        _notificationService = notificationService;
+        _timeOfDayProvider = timeOfDayProvider ?? (() => DateTime.Now.TimeOfDay);
 
         var version = Assembly.GetExecutingAssembly().GetName().Version;
         AppVersion = version is null ? "v1.0.0" : $"v{version.Major}.{version.Minor}.{version.Build}";
@@ -133,6 +146,11 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             null,
             Timeout.Infinite,
             Timeout.Infinite);
+        _scheduleTimer = new System.Threading.Timer(
+            _ => _uiInvoke(() => EvaluateScheduleTick()),
+            null,
+            TimeSpan.FromSeconds(15),
+            TimeSpan.FromSeconds(15));
 
         TestAlertCommand = new RelayCommand(ExecuteTestAlert);
         PreviewSoundCommand = new RelayCommand(ExecutePreviewSound);
@@ -159,6 +177,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         ToggleMuteNotificationCommand = new RelayCommand(ExecuteToggleMuteNotification);
 
         LoadConfig();
+        _startupService.SyncExecutablePathIfEnabled();
         _startWithWindows = _startupService.IsEnabled();
         RebuildLocalizedChoices();
 
@@ -170,7 +189,28 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _loc.LanguageChanged += OnLanguageChanged;
 
         RefreshDevices();
-        StartMonitoring();
+        if (_scheduleEnabled)
+        {
+            ApplyScheduleState(notifyUser: false);
+        }
+        else
+        {
+            StartMonitoring();
+        }
+    }
+
+    public static IReadOnlyList<string> ScheduleTimeOptions { get; } = BuildScheduleTimeOptions();
+
+    private static IReadOnlyList<string> BuildScheduleTimeOptions()
+    {
+        var list = new List<string>(48);
+        for (int hour = 0; hour < 24; hour++)
+        {
+            list.Add($"{hour:00}:00");
+            list.Add($"{hour:00}:30");
+        }
+
+        return list;
     }
 
     public LocalizationService Loc => _loc;
@@ -618,6 +658,91 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
+    public bool WindowsNotificationsEnabled
+    {
+        get => _windowsNotificationsEnabled;
+        set
+        {
+            if (_windowsNotificationsEnabled == value)
+            {
+                return;
+            }
+
+            _windowsNotificationsEnabled = value;
+            OnPropertyChanged();
+            ScheduleSave();
+        }
+    }
+
+    public bool ScheduleEnabled
+    {
+        get => _scheduleEnabled;
+        set
+        {
+            if (_scheduleEnabled == value)
+            {
+                return;
+            }
+
+            _scheduleEnabled = value;
+            OnPropertyChanged();
+            ScheduleSave();
+
+            if (_scheduleEnabled)
+            {
+                ApplyScheduleState(notifyUser: false);
+            }
+            else
+            {
+                _lastScheduledActive = null;
+            }
+        }
+    }
+
+    public string ScheduleStartTime
+    {
+        get => _scheduleStartTime;
+        set
+        {
+            var normalized = ScheduleEvaluator.NormalizeTimeString(value, AppConfig.DefaultScheduleStart);
+            if (string.Equals(_scheduleStartTime, normalized, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            _scheduleStartTime = normalized;
+            OnPropertyChanged();
+            ScheduleSave();
+
+            if (_scheduleEnabled)
+            {
+                ApplyScheduleState(notifyUser: false);
+            }
+        }
+    }
+
+    public string ScheduleEndTime
+    {
+        get => _scheduleEndTime;
+        set
+        {
+            var normalized = ScheduleEvaluator.NormalizeTimeString(value, AppConfig.DefaultScheduleEnd);
+            if (string.Equals(_scheduleEndTime, normalized, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            _scheduleEndTime = normalized;
+            OnPropertyChanged();
+            ScheduleSave();
+
+            if (_scheduleEnabled)
+            {
+                ApplyScheduleState(notifyUser: false);
+            }
+        }
+    }
+
     public bool StartWithWindows
     {
         get => _startWithWindows;
@@ -925,6 +1050,10 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         KeepOverlayUntilSoundEnds = defaults.KeepOverlayUntilSoundEnds;
         OverlayPosition = defaults.OverlayPosition;
         MinimizeToTray = defaults.MinimizeToTray;
+        WindowsNotificationsEnabled = defaults.WindowsNotificationsEnabled;
+        ScheduleEnabled = defaults.ScheduleEnabled;
+        ScheduleStartTime = defaults.ScheduleStartTime;
+        ScheduleEndTime = defaults.ScheduleEndTime;
         StartWithWindows = false;
 
         RefreshDevices();
@@ -1054,12 +1183,97 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         if (IsMonitoring)
         {
             StopMonitoring();
+            SendWindowsNotification(_loc["Notif_MonitoringPausedTitle"], _loc["Notif_MonitoringPausedBody"]);
         }
         else
         {
             RefreshDevices();
             StartMonitoring();
+            if (IsMonitoring)
+            {
+                SendWindowsNotification(_loc["Notif_MonitoringStartedTitle"], _loc["Notif_MonitoringStartedBody"]);
+            }
         }
+    }
+
+    internal void EvaluateScheduleTick()
+    {
+        if (_disposed || !_scheduleEnabled || IsCalibrationRunning)
+        {
+            return;
+        }
+
+        if (!ScheduleEvaluator.TryParseTime(_scheduleStartTime, out var start) ||
+            !ScheduleEvaluator.TryParseTime(_scheduleEndTime, out var end))
+        {
+            return;
+        }
+
+        bool shouldBeActive = ScheduleEvaluator.IsWithinSchedule(_timeOfDayProvider(), start, end);
+        if (_lastScheduledActive.HasValue && _lastScheduledActive.Value == shouldBeActive)
+        {
+            return;
+        }
+
+        _lastScheduledActive = shouldBeActive;
+
+        if (shouldBeActive && !IsMonitoring)
+        {
+            RefreshDevices();
+            StartMonitoring();
+            if (IsMonitoring)
+            {
+                SendWindowsNotification(_loc["Notif_MonitoringStartedTitle"], _loc["Notif_MonitoringStartedScheduleBody"]);
+            }
+        }
+        else if (!shouldBeActive && IsMonitoring)
+        {
+            StopMonitoring();
+            SendWindowsNotification(_loc["Notif_MonitoringPausedTitle"], _loc["Notif_MonitoringPausedScheduleBody"]);
+        }
+    }
+
+    private void ApplyScheduleState(bool notifyUser)
+    {
+        if (!ScheduleEvaluator.TryParseTime(_scheduleStartTime, out var start) ||
+            !ScheduleEvaluator.TryParseTime(_scheduleEndTime, out var end))
+        {
+            return;
+        }
+
+        bool shouldBeActive = ScheduleEvaluator.IsWithinSchedule(_timeOfDayProvider(), start, end);
+        _lastScheduledActive = shouldBeActive;
+
+        if (shouldBeActive)
+        {
+            if (!IsMonitoring)
+            {
+                RefreshDevices();
+                StartMonitoring();
+                if (notifyUser && IsMonitoring)
+                {
+                    SendWindowsNotification(_loc["Notif_MonitoringStartedTitle"], _loc["Notif_MonitoringStartedScheduleBody"]);
+                }
+            }
+        }
+        else if (IsMonitoring)
+        {
+            StopMonitoring();
+            if (notifyUser)
+            {
+                SendWindowsNotification(_loc["Notif_MonitoringPausedTitle"], _loc["Notif_MonitoringPausedScheduleBody"]);
+            }
+        }
+    }
+
+    private void SendWindowsNotification(string title, string body, Action? onClicked = null)
+    {
+        if (!_windowsNotificationsEnabled || _notificationService is null)
+        {
+            return;
+        }
+
+        _notificationService.ShowNotification(title, body, onClicked);
     }
 
     public void ExecuteTestAlert()
@@ -1119,6 +1333,17 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             OnPropertyChanged(nameof(LatestReleaseUrl));
             OnPropertyChanged(nameof(UpdateButtonLabel));
             OnPropertyChanged(nameof(UpdateHeaderTooltip));
+
+            if (result.Status == UpdateCheckStatus.UpdateAvailable &&
+                !string.Equals(_notifiedUpdateVersion, result.LatestVersion, StringComparison.OrdinalIgnoreCase))
+            {
+                _notifiedUpdateVersion = result.LatestVersion;
+                string url = result.ReleaseUrl;
+                SendWindowsNotification(
+                    _loc["Notif_UpdateTitle"],
+                    _loc.Format("Notif_UpdateBody", result.LatestVersion ?? string.Empty),
+                    () => _uiInvoke(() => OpenReleasePageRequested?.Invoke(this, url)));
+            }
         });
     }
 
@@ -1156,6 +1381,10 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             CustomSoundPath = _customSoundPath,
             CooldownSeconds = _cooldownSeconds,
             MinimizeToTray = _minimizeToTray,
+            WindowsNotificationsEnabled = _windowsNotificationsEnabled,
+            ScheduleEnabled = _scheduleEnabled,
+            ScheduleStartTime = _scheduleStartTime,
+            ScheduleEndTime = _scheduleEndTime,
             OverlayEnabled = _overlayEnabled,
             OverlayPulseEnabled = _overlayPulseEnabled,
             KeepOverlayUntilSoundEnds = _keepOverlayUntilSoundEnds,
@@ -1177,6 +1406,10 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _customSoundPath = config.CustomSoundPath;
         _cooldownSeconds = config.CooldownSeconds;
         _minimizeToTray = config.MinimizeToTray;
+        _windowsNotificationsEnabled = config.WindowsNotificationsEnabled;
+        _scheduleEnabled = config.ScheduleEnabled;
+        _scheduleStartTime = config.ScheduleStartTime;
+        _scheduleEndTime = config.ScheduleEndTime;
         _overlayEnabled = config.OverlayEnabled;
         _overlayPulseEnabled = config.OverlayPulseEnabled;
         _keepOverlayUntilSoundEnds = config.KeepOverlayUntilSoundEnds;
@@ -1401,6 +1634,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _saveDebounceTimer.Dispose();
         _calibrationTimer.Dispose();
         _resetConfirmTimer.Dispose();
+        _scheduleTimer.Dispose();
 
         _audioMonitor.LevelUpdated -= OnAudioLevelUpdated;
         _audioMonitor.LoudThresholdSustained -= OnLoudThresholdSustained;
