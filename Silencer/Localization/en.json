@@ -39,7 +39,7 @@
   "Settings_OverlayPulseHint": "Gently pulse the red vignette and warning icon while visible.",
   "Settings_OverlayPosition": "Alert position",
   "Settings_KeepOverlayUntilSoundEnds": "Keep popup until sound ends",
-  "Settings_KeepOverlayUntilSoundEndsHint": "When off, longer notification sounds fade out smoothly as the popup closes.",
+  "Settings_KeepOverlayUntilSoundEndsHint": "When off, longer notification sounds stop as soon as the popup closes.",
   "Settings_SoundAlert": "Sound alert",
   "Settings_NotificationVolume": "Notification volume",
   "Settings_NotificationVolumeHint": "Controls playback loudness for both built-in presets and custom audio files.",

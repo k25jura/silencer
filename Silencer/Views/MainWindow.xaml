@@ -450,8 +450,16 @@
                                 HorizontalAlignment="Right"
                                 Padding="12,6"
                                 FontSize="12"
-                                Content="{Binding Loc[Action_Calibrate]}"
-                                Command="{Binding OpenCalibrationCommand}" />
+                                Command="{Binding OpenCalibrationCommand}">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="&#xE9E9;"
+                                           FontFamily="{StaticResource FluentIconFont}"
+                                           FontSize="12"
+                                           VerticalAlignment="Center"
+                                           Margin="0,0,7,0" />
+                                <TextBlock Text="{Binding Loc[Action_Calibrate]}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
                     </Grid>
 
                     <!-- Collapsible Live Volume Graph (collapsed by default) -->
@@ -476,14 +484,40 @@
                         <Button Grid.Column="0"
                                 Style="{StaticResource SecondaryButtonStyle}"
                                 Padding="14,10"
-                                Content="{Binding PauseButtonLabel}"
-                                Command="{Binding TogglePauseCommand}" />
+                                Command="{Binding TogglePauseCommand}">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock FontFamily="{StaticResource FluentIconFont}"
+                                           FontSize="12.5"
+                                           VerticalAlignment="Center"
+                                           Margin="0,0,8,0">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Text" Value="&#xE769;" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsPaused}" Value="True">
+                                                    <Setter Property="Text" Value="&#xE768;" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                                <TextBlock Text="{Binding PauseButtonLabel}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
 
                         <Button Grid.Column="2"
                                 Style="{StaticResource PrimaryButtonStyle}"
                                 Padding="16,10"
-                                Content="{Binding Loc[Action_TestAlert]}"
-                                Command="{Binding TestAlertCommand}" />
+                                Command="{Binding TestAlertCommand}">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="&#xEA8F;"
+                                           FontFamily="{StaticResource FluentIconFont}"
+                                           FontSize="13"
+                                           VerticalAlignment="Center"
+                                           Margin="0,0,8,0" />
+                                <TextBlock Text="{Binding Loc[Action_TestAlert]}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
                     </Grid>
                 </StackPanel>
 
@@ -624,7 +658,15 @@
                         <TextBlock Text="{Binding Loc[Section_Microphone]}" Style="{StaticResource PageSectionHeaderStyle}" />
 
                         <StackPanel>
-                            <TextBlock Text="{Binding Loc[Device_Label]}" Style="{StaticResource OptionTitleStyle}" Margin="0,0,0,10" />
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                                <TextBlock Text="&#xE720;"
+                                           FontFamily="{StaticResource FluentIconFont}"
+                                           FontSize="13.5"
+                                           Foreground="{StaticResource TextSecondaryBrush}"
+                                           VerticalAlignment="Center"
+                                           Margin="0,0,8,0" />
+                                <TextBlock Text="{Binding Loc[Device_Label]}" Style="{StaticResource OptionTitleStyle}" VerticalAlignment="Center" />
+                            </StackPanel>
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
@@ -677,8 +719,16 @@
                                     Style="{StaticResource SecondaryButtonStyle}"
                                     Padding="14,8"
                                     VerticalAlignment="Center"
-                                    Content="{Binding Loc[Action_Calibrate]}"
-                                    Command="{Binding OpenCalibrationCommand}" />
+                                    Command="{Binding OpenCalibrationCommand}">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="&#xE9E9;"
+                                               FontFamily="{StaticResource FluentIconFont}"
+                                               FontSize="12.5"
+                                               VerticalAlignment="Center"
+                                               Margin="0,0,8,0" />
+                                    <TextBlock Text="{Binding Loc[Action_Calibrate]}" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
                         </Grid>
 
                         <controls:SettingSliderControl Margin="0,24,0,0"
@@ -820,7 +870,15 @@
                                                            TickLabels="0%,25%,50%,75%,100%"
                                                            Value="{Binding NotificationVolumePercent, Mode=TwoWay}" />
 
-                            <TextBlock Text="{Binding Loc[Settings_SoundPreset]}" Style="{StaticResource OptionTitleStyle}" Margin="0,0,0,10" />
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                                <TextBlock Text="&#xE8D6;"
+                                           FontFamily="{StaticResource FluentIconFont}"
+                                           FontSize="13.5"
+                                           Foreground="{StaticResource TextSecondaryBrush}"
+                                           VerticalAlignment="Center"
+                                           Margin="0,0,8,0" />
+                                <TextBlock Text="{Binding Loc[Settings_SoundPreset]}" Style="{StaticResource OptionTitleStyle}" VerticalAlignment="Center" />
+                            </StackPanel>
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
@@ -841,12 +899,22 @@
                                         Height="36"
                                         Command="{Binding PreviewSoundCommand}"
                                         ToolTip="{Binding Loc[Settings_SoundPreviewTooltip]}">
-                                    <Path Data="M 3,2 L 11,7 L 3,12 Z"
-                                          Fill="{StaticResource TextSecondaryBrush}"
-                                          Width="11"
-                                          Height="12"
-                                          Stretch="Uniform"
-                                          Margin="2,0,0,0" />
+                                    <TextBlock FontFamily="{StaticResource FluentIconFont}"
+                                               FontSize="12.5"
+                                               Foreground="{StaticResource TextPrimaryBrush}"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Center">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Text" Value="&#xE768;" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsSoundPlaying}" Value="True">
+                                                        <Setter Property="Text" Value="&#xE71A;" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
                                 </Button>
                             </Grid>
 
@@ -929,16 +997,12 @@
 
                             <StackPanel Grid.Column="0">
                                 <TextBlock Text="{Binding Loc[Settings_ScheduleStart]}" Style="{StaticResource OptionTitleStyle}" Margin="0,0,0,8" />
-                                <ComboBox Style="{StaticResource MonochromeComboBoxStyle}"
-                                          ItemsSource="{Binding ScheduleTimeOptions}"
-                                          SelectedItem="{Binding ScheduleStartTime, Mode=TwoWay}" />
+                                <controls:TimeInputControl TimeValue="{Binding ScheduleStartTime, Mode=TwoWay}" />
                             </StackPanel>
 
                             <StackPanel Grid.Column="2">
                                 <TextBlock Text="{Binding Loc[Settings_ScheduleEnd]}" Style="{StaticResource OptionTitleStyle}" Margin="0,0,0,8" />
-                                <ComboBox Style="{StaticResource MonochromeComboBoxStyle}"
-                                          ItemsSource="{Binding ScheduleTimeOptions}"
-                                          SelectedItem="{Binding ScheduleEndTime, Mode=TwoWay}" />
+                                <controls:TimeInputControl TimeValue="{Binding ScheduleEndTime, Mode=TwoWay}" />
                             </StackPanel>
                         </Grid>
 
@@ -1011,8 +1075,16 @@
                             <Button Grid.Column="1"
                                     Style="{StaticResource DangerButtonStyle}"
                                     VerticalAlignment="Center"
-                                    Content="{Binding ResetButtonLabel}"
-                                    Command="{Binding ResetDefaultsCommand}" />
+                                    Command="{Binding ResetDefaultsCommand}">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="&#xE777;"
+                                               FontFamily="{StaticResource FluentIconFont}"
+                                               FontSize="12.5"
+                                               VerticalAlignment="Center"
+                                               Margin="0,0,7,0" />
+                                    <TextBlock Text="{Binding ResetButtonLabel}" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
                         </Grid>
 
                         <Border Height="1" Background="{StaticResource BorderHairlineBrush}" Margin="0,24,0,22" />
@@ -1060,7 +1132,6 @@
                                                VerticalAlignment="Center" />
                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                                         <Button Command="{Binding CheckForUpdatesCommand}"
-                                                Content="{Binding UpdateButtonLabel}"
                                                 Padding="12,5"
                                                 FontSize="11.5"
                                                 Margin="0,0,8,0">
@@ -1076,13 +1147,30 @@
                                                     </Style.Triggers>
                                                 </Style>
                                             </Button.Style>
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <TextBlock Text="&#xE896;"
+                                                           FontFamily="{StaticResource FluentIconFont}"
+                                                           FontSize="12"
+                                                           VerticalAlignment="Center"
+                                                           Margin="0,0,6,0" />
+                                                <TextBlock Text="{Binding UpdateButtonLabel}" VerticalAlignment="Center" />
+                                            </StackPanel>
                                         </Button>
 
                                         <Button Style="{StaticResource SecondaryButtonStyle}"
                                                 Padding="12,5"
                                                 FontSize="11.5"
-                                                Content="{Binding Loc[About_GitHub]}"
-                                                Click="OnOpenGitHubClicked" />
+                                                Click="OnOpenGitHubClicked">
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Viewbox Width="13" Height="13" VerticalAlignment="Center" Margin="0,0,6,0">
+                                                    <Canvas Width="24" Height="24">
+                                                        <Path Data="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"
+                                                              Fill="{StaticResource TextPrimaryBrush}" />
+                                                    </Canvas>
+                                                </Viewbox>
+                                                <TextBlock Text="{Binding Loc[About_GitHub]}" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Button>
                                     </StackPanel>
                                 </Grid>
                             </StackPanel>

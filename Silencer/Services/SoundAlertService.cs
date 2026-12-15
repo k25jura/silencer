@@ -3,6 +3,7 @@ using System.IO;
 using System.Media;
 using System.Text;
 using NAudio.Wave;
+using NAudio.Wave.SampleProviders;
 using Silencer.Models;
 
 namespace Silencer.Services;
@@ -13,52 +14,35 @@ public interface ISoundPlayerBackend
     void PlayFile(string filePath, float volume, Action? onFinished = null);
     void PlayFallback(Action? onFinished = null);
     void SetLiveVolume(float volume);
-    void FadeOutAndStop();
+    void StopPlayback();
 }
 
 internal sealed class NaudioAlertPlayerBackend : ISoundPlayerBackend, IDisposable
 {
     private readonly object _playLock = new();
-    private readonly List<ActivePlayback> _fadingOut = [];
     private ActivePlayback? _active;
     private bool _disposed;
 
     private sealed class ActivePlayback(
         WaveOutEvent output,
-        AlertAudioSampleProvider fader,
+        Action<float> setVolume,
         IDisposable[] disposables)
     {
         public WaveOutEvent Output { get; } = output;
-        public AlertAudioSampleProvider Fader { get; } = fader;
+        public Action<float> SetVolume { get; } = setVolume;
         public IDisposable[] Disposables { get; } = disposables;
         public int CleanedUp;
     }
 
     public void PlayWav(byte[] wavBytes, float volume, Action? onFinished = null)
     {
-        _ = Task.Run(() =>
+        var ms = new MemoryStream(wavBytes, writable: false);
+        var reader = new WaveFileReader(ms);
+        var volProvider = new VolumeSampleProvider(reader.ToSampleProvider())
         {
-            try
-            {
-                var ms = new MemoryStream(wavBytes, writable: false);
-                var reader = new WaveFileReader(ms);
-                var sampleProvider = reader.ToSampleProvider();
-                // Built-in WAVs already have a clickless cosine attack/release; pad lead-in & tail silence to prevent driver hitches.
-                StartSamplePlayback(
-                    sampleProvider,
-                    volume,
-                    fadeInMs: 0,
-                    fadeOutMs: 220,
-                    leadInSilenceMs: 25,
-                    tailSilenceMs: 90,
-                    [reader, ms],
-                    onFinished);
-            }
-            catch
-            {
-                onFinished?.Invoke();
-            }
-        });
+            Volume = Math.Clamp(volume, 0.0f, 1.0f)
+        };
+        StartPlayback(volProvider, v => volProvider.Volume = v, [reader, ms], onFinished);
     }
 
     public void PlayFile(string filePath, float volume, Action? onFinished = null)
@@ -68,31 +52,16 @@ internal sealed class NaudioAlertPlayerBackend : ISoundPlayerBackend, IDisposabl
             throw new FileNotFoundException("Custom alert audio file not found.", filePath);
         }
 
-        _ = Task.Run(() =>
+        var reader = new AudioFileReader(filePath)
         {
-            try
-            {
-                var reader = new AudioFileReader(filePath);
-                StartSamplePlayback(
-                    reader,
-                    volume,
-                    fadeInMs: 30,
-                    fadeOutMs: 240,
-                    leadInSilenceMs: 25,
-                    tailSilenceMs: 95,
-                    [reader],
-                    onFinished);
-            }
-            catch
-            {
-                onFinished?.Invoke();
-            }
-        });
+            Volume = Math.Clamp(volume, 0.0f, 1.0f)
+        };
+        StartPlayback(reader, v => reader.Volume = v, [reader], onFinished);
     }
 
     public void PlayFallback(Action? onFinished = null)
     {
-        FadeOutAndStop();
+        StopPlayback();
         SystemSounds.Exclamation.Play();
         if (onFinished is not null)
         {
@@ -102,45 +71,43 @@ internal sealed class NaudioAlertPlayerBackend : ISoundPlayerBackend, IDisposabl
 
     public void SetLiveVolume(float volume)
     {
+        float clamped = float.IsFinite(volume) ? Math.Clamp(volume, 0.0f, 1.0f) : 0.7f;
         lock (_playLock)
         {
-            if (_active is not null)
-            {
-                _active.Fader.Volume = volume;
-            }
+            _active?.SetVolume(clamped);
         }
     }
 
-    public void FadeOutAndStop()
+    public void StopPlayback()
     {
+        ActivePlayback? toStop;
         lock (_playLock)
         {
-            if (_active is not null)
-            {
-                _active.Fader.TriggerFadeOut();
-                _fadingOut.Add(_active);
-                _active = null;
-            }
+            toStop = _active;
+            _active = null;
+        }
+
+        if (toStop is not null)
+        {
+            try { toStop.Output.Stop(); } catch { }
+            CleanupPlayback(toStop);
         }
     }
 
-    private void StartSamplePlayback(
+    private void StartPlayback(
         ISampleProvider source,
-        float volume,
-        int fadeInMs,
-        int fadeOutMs,
-        int leadInSilenceMs,
-        int tailSilenceMs,
+        Action<float> setVolume,
         IDisposable[] resources,
         Action? onFinished)
     {
-        var fader = new AlertAudioSampleProvider(source, volume, fadeInMs, fadeOutMs, leadInSilenceMs, tailSilenceMs);
-        var output = new WaveOutEvent { DesiredLatency = 150, NumberOfBuffers = 3 };
-        var playback = new ActivePlayback(output, fader, resources);
+        StopPlayback();
+
+        var output = new WaveOutEvent();
+        var playback = new ActivePlayback(output, setVolume, resources);
 
         try
         {
-            output.Init(fader);
+            output.Init(source);
         }
         catch
         {
@@ -151,21 +118,18 @@ internal sealed class NaudioAlertPlayerBackend : ISoundPlayerBackend, IDisposabl
 
         output.PlaybackStopped += (_, _) =>
         {
-            bool wasCurrentActive;
+            bool wasActive;
             lock (_playLock)
             {
-                wasCurrentActive = ReferenceEquals(_active, playback);
-                if (wasCurrentActive)
+                wasActive = ReferenceEquals(_active, playback);
+                if (wasActive)
                 {
                     _active = null;
                 }
-
-                _fadingOut.Remove(playback);
             }
 
             CleanupPlayback(playback);
-
-            if (wasCurrentActive)
+            if (wasActive)
             {
                 onFinished?.Invoke();
             }
@@ -177,13 +141,6 @@ internal sealed class NaudioAlertPlayerBackend : ISoundPlayerBackend, IDisposabl
             {
                 CleanupPlayback(playback);
                 return;
-            }
-
-            // Crossfade: gracefully fade out any currently playing sound while fading in the new one.
-            if (_active is not null)
-            {
-                _active.Fader.TriggerFadeOut();
-                _fadingOut.Add(_active);
             }
 
             _active = playback;
@@ -208,25 +165,12 @@ internal sealed class NaudioAlertPlayerBackend : ISoundPlayerBackend, IDisposabl
 
     public void Dispose()
     {
-        List<ActivePlayback> toDispose = [];
         lock (_playLock)
         {
             _disposed = true;
-            if (_active is not null)
-            {
-                toDispose.Add(_active);
-                _active = null;
-            }
-
-            toDispose.AddRange(_fadingOut);
-            _fadingOut.Clear();
         }
 
-        foreach (var p in toDispose)
-        {
-            try { p.Output.Stop(); } catch { }
-            CleanupPlayback(p);
-        }
+        StopPlayback();
     }
 }
 
@@ -247,6 +191,7 @@ public sealed class SoundAlertService : IDisposable
     private int _isPlaying;
 
     public event EventHandler? PlaybackFinished;
+    public event EventHandler<bool>? PlaybackStateChanged;
 
     public SoundAlertService(Func<TimeSpan>? clock = null, ISoundPlayerBackend? backend = null)
     {
@@ -361,19 +306,27 @@ public sealed class SoundAlertService : IDisposable
         return true;
     }
 
-    public void FadeOutActivePlayback()
+    public void StopActivePlayback()
     {
-        Volatile.Write(ref _isPlaying, 0);
-        _backend.FadeOutAndStop();
+        bool wasPlaying = Interlocked.Exchange(ref _isPlaying, 0) != 0;
+        _backend.StopPlayback();
+        if (wasPlaying)
+        {
+            PlaybackStateChanged?.Invoke(this, false);
+        }
     }
 
     private void PlaySelectedPreset(AlertSoundPreset preset, string? customPath, float volume)
     {
         Volatile.Write(ref _isPlaying, 1);
+        PlaybackStateChanged?.Invoke(this, true);
 
         void OnFinished()
         {
-            Volatile.Write(ref _isPlaying, 0);
+            if (Interlocked.Exchange(ref _isPlaying, 0) != 0)
+            {
+                PlaybackStateChanged?.Invoke(this, false);
+            }
             PlaybackFinished?.Invoke(this, EventArgs.Empty);
         }
 
@@ -425,7 +378,7 @@ public sealed class SoundAlertService : IDisposable
         }
     }
 
-    // Mastered around ~0.74-0.78 peak amplitude so built-in presets match typical imported audio volume.
+    // Mastered cleanly around 0.72-0.78 peak so built-in presets match imported audio levels.
     public static byte[] GenerateSoftChimeWav(int sampleRate = 44100) =>
         GenerateTwoToneWav(783.99, 587.33, 0.085, 0.125, 0.74, sampleRate);
 

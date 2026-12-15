@@ -47,6 +47,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private readonly IUpdateCheckService _updateCheckService;
     private readonly IWindowsNotificationService? _notificationService;
     private readonly Func<TimeSpan> _timeOfDayProvider;
+    private readonly Func<bool>? _isAppFocusedProvider;
     private readonly Action<Action> _uiInvoke;
     private readonly System.Threading.Timer _saveDebounceTimer;
     private readonly System.Threading.Timer _calibrationTimer;
@@ -77,6 +78,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private int _sustainDurationMs = AppConfig.DefaultSustainMs;
     private double _cooldownSeconds = AppConfig.DefaultCooldownSeconds;
     private bool _soundAlertEnabled = true;
+    private bool _isSoundPlaying;
     private AlertSoundPreset _soundPreset = AlertSoundPreset.SoftChime;
     private double _notificationVolume = AppConfig.DefaultNotificationVolume;
     private string? _customSoundPath;
@@ -120,7 +122,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         IStartupService? startupService = null,
         IUpdateCheckService? updateCheckService = null,
         IWindowsNotificationService? notificationService = null,
-        Func<TimeSpan>? timeOfDayProvider = null)
+        Func<TimeSpan>? timeOfDayProvider = null,
+        Func<bool>? isAppFocusedProvider = null)
     {
         _audioMonitor = audioMonitor ?? throw new ArgumentNullException(nameof(audioMonitor));
         _soundAlert = soundAlert ?? throw new ArgumentNullException(nameof(soundAlert));
@@ -131,6 +134,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _updateCheckService = updateCheckService ?? new UpdateCheckService();
         _notificationService = notificationService;
         _timeOfDayProvider = timeOfDayProvider ?? (() => DateTime.Now.TimeOfDay);
+        _isAppFocusedProvider = isAppFocusedProvider;
 
         var version = Assembly.GetExecutingAssembly().GetName().Version;
         AppVersion = version is null ? "v1.0.0" : $"v{version.Major}.{version.Minor}.{version.Build}";
@@ -186,6 +190,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _audioMonitor.DevicesChanged += OnDevicesChanged;
         _audioMonitor.MonitorError += OnMonitorError;
         _soundAlert.PlaybackFinished += OnSoundPlaybackFinished;
+        _soundAlert.PlaybackStateChanged += OnSoundPlaybackStateChanged;
         _loc.LanguageChanged += OnLanguageChanged;
 
         RefreshDevices();
@@ -499,6 +504,21 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public string NotificationVolumeDisplay => $"{NotificationVolumePercent}%";
 
     public bool IsNotificationMuted => !_soundAlertEnabled || NotificationVolumePercent == 0;
+
+    public bool IsSoundPlaying
+    {
+        get => _isSoundPlaying;
+        private set
+        {
+            if (_isSoundPlaying == value)
+            {
+                return;
+            }
+
+            _isSoundPlaying = value;
+            OnPropertyChanged();
+        }
+    }
 
     public bool KeepOverlayUntilSoundEnds
     {
@@ -1273,6 +1293,11 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             return;
         }
 
+        if (_isAppFocusedProvider?.Invoke() == true)
+        {
+            return;
+        }
+
         _notificationService.ShowNotification(title, body, onClicked);
     }
 
@@ -1285,6 +1310,12 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     public void ExecutePreviewSound()
     {
+        if (_soundAlert.IsPlaying)
+        {
+            _soundAlert.StopActivePlayback();
+            return;
+        }
+
         _soundAlert.TryPlayAlert(bypassCooldown: true, forceWhenDisabled: true);
     }
 
@@ -1292,7 +1323,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     {
         if (!_keepOverlayUntilSoundEnds)
         {
-            _soundAlert.FadeOutActivePlayback();
+            _soundAlert.StopActivePlayback();
         }
     }
 
@@ -1534,6 +1565,22 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         });
     }
 
+    private void OnSoundPlaybackStateChanged(object? sender, bool isPlaying)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _uiInvoke(() =>
+        {
+            if (!_disposed)
+            {
+                IsSoundPlaying = isPlaying;
+            }
+        });
+    }
+
     private void OnDevicesChanged(object? sender, EventArgs e)
     {
         if (_disposed)
@@ -1641,6 +1688,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _audioMonitor.DevicesChanged -= OnDevicesChanged;
         _audioMonitor.MonitorError -= OnMonitorError;
         _soundAlert.PlaybackFinished -= OnSoundPlaybackFinished;
+        _soundAlert.PlaybackStateChanged -= OnSoundPlaybackStateChanged;
         _loc.LanguageChanged -= OnLanguageChanged;
     }
 }

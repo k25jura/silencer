@@ -49,7 +49,7 @@ public sealed class SoundAlertServiceTests
         }
 
         public void SetLiveVolume(float volume) => LastVolume = volume;
-        public void FadeOutAndStop() => FadeOutCount++;
+        public void StopPlayback() => FadeOutCount++;
     }
 
     [Fact]

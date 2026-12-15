@@ -88,9 +88,6 @@ public partial class SettingSliderControl : UserControl
         set => SetValue(ValueProperty, value);
     }
 
-    /// <summary>
-    /// Comma-separated tick labels rendered evenly along the slider, e.g. "-60,-45,-30,-15,0".
-    /// </summary>
     public string TickLabels
     {
         get => (string)GetValue(TickLabelsProperty);
@@ -107,39 +104,51 @@ public partial class SettingSliderControl : UserControl
 
     private void RebuildTicks()
     {
-        TickLabelsGrid.Children.Clear();
-        TickLabelsGrid.ColumnDefinitions.Clear();
+        TickLabelsCanvas.Children.Clear();
         TickMarksCanvas.Children.Clear();
 
         if (string.IsNullOrWhiteSpace(TickLabels))
         {
-            TickLabelsGrid.Visibility = Visibility.Collapsed;
+            TickLabelsCanvas.Visibility = Visibility.Collapsed;
             return;
         }
 
         var parts = TickLabels.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (parts.Length < 2)
         {
-            TickLabelsGrid.Visibility = Visibility.Collapsed;
+            TickLabelsCanvas.Visibility = Visibility.Collapsed;
             return;
         }
 
-        TickLabelsGrid.Visibility = Visibility.Visible;
+        TickLabelsCanvas.Visibility = Visibility.Visible;
 
-        // Place labels evenly using proportional spacing matching thumb center travel (7px inset on each end).
         double width = TickMarksCanvas.ActualWidth;
-        const double thumbHalf = 7.0;
-        double usable = Math.Max(0, width - (thumbHalf * 2));
-
-        // Labels row (Grid with equal columns for crisp left/center/right alignment)
-        int intervals = parts.Length - 1;
-        for (int i = 0; i < intervals; i++)
+        if (width <= 8)
         {
-            TickLabelsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            return;
         }
+
+        // Exact thumb radius (15px thumb => 7.5px center inset on each end) so ticks & labels match thumb stops pixel-for-pixel.
+        const double thumbHalf = 7.5;
+        double usable = Math.Max(0.0, width - (thumbHalf * 2.0));
+        int intervals = parts.Length - 1;
 
         for (int i = 0; i < parts.Length; i++)
         {
+            double x = thumbHalf + (usable * i / intervals);
+
+            var tick = new Rectangle
+            {
+                Width = 1.5,
+                Height = 14,
+                Fill = TickLineBrush,
+                RadiusX = 0.75,
+                RadiusY = 0.75
+            };
+            Canvas.SetLeft(tick, x - 0.75);
+            Canvas.SetTop(tick, 5);
+            TickMarksCanvas.Children.Add(tick);
+
             var tb = new TextBlock
             {
                 Text = parts[i],
@@ -147,41 +156,18 @@ public partial class SettingSliderControl : UserControl
                 FontSize = 10.5
             };
             System.Windows.Documents.Typography.SetNumeralAlignment(tb, FontNumeralAlignment.Tabular);
+            tb.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            double labelW = tb.DesiredSize.Width;
 
-            if (i == 0)
-            {
-                Grid.SetColumn(tb, 0);
-                tb.HorizontalAlignment = HorizontalAlignment.Left;
-            }
-            else if (i == parts.Length - 1)
-            {
-                Grid.SetColumn(tb, intervals - 1);
-                tb.HorizontalAlignment = HorizontalAlignment.Right;
-            }
-            else
-            {
-                Grid.SetColumn(tb, i - 1);
-                Grid.SetColumnSpan(tb, 2);
-                tb.HorizontalAlignment = HorizontalAlignment.Center;
-            }
+            double labelLeft = i == 0
+                ? 0.0
+                : i == intervals
+                    ? Math.Max(0.0, width - labelW)
+                    : Math.Clamp(x - (labelW / 2.0), 0.0, Math.Max(0.0, width - labelW));
 
-            TickLabelsGrid.Children.Add(tb);
-
-            if (usable > 4)
-            {
-                double x = thumbHalf + (usable * i / intervals);
-                var tick = new Rectangle
-                {
-                    Width = 1.5,
-                    Height = 14,
-                    Fill = TickLineBrush,
-                    RadiusX = 0.75,
-                    RadiusY = 0.75
-                };
-                Canvas.SetLeft(tick, x - 0.75);
-                Canvas.SetTop(tick, 5);
-                TickMarksCanvas.Children.Add(tick);
-            }
+            Canvas.SetLeft(tb, labelLeft);
+            Canvas.SetTop(tb, 0);
+            TickLabelsCanvas.Children.Add(tb);
         }
     }
 

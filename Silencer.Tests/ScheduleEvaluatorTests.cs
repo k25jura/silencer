@@ -38,4 +38,25 @@ public sealed class ScheduleEvaluatorTests
         Assert.Equal("22:00", ScheduleEvaluator.NormalizeTimeString("not-a-time", "22:00"));
         Assert.Equal("07:30", ScheduleEvaluator.NormalizeTimeString("07:30", "22:00"));
     }
+
+    [Theory]
+    [InlineData("2230", "22:30")]
+    [InlineData("22:3", "22:3")]
+    [InlineData("08", "08")]
+    [InlineData("ab12cd34", "12:34")]
+    public void FormatDigitsAsTimeMask_AutoFormatsColon(string input, string expected)
+    {
+        Assert.Equal(expected, ScheduleEvaluator.FormatDigitsAsTimeMask(input));
+    }
+
+    [Theory]
+    [InlineData("2230", "22:00", "22:30")]
+    [InlineData("9", "22:00", "09:00")]
+    [InlineData("930", "22:00", "09:30")]
+    [InlineData("29:99", "22:00", "23:59")]
+    [InlineData("", "22:00", "22:00")]
+    public void CommitTypedTime_ValidatesAndClamps(string input, string fallback, string expected)
+    {
+        Assert.Equal(expected, ScheduleEvaluator.CommitTypedTime(input, fallback));
+    }
 }

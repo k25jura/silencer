@@ -60,7 +60,8 @@ public partial class App : Application
             configService,
             localization,
             action => Dispatcher.BeginInvoke(DispatcherPriority.Render, action),
-            notificationService: _trayIcon);
+            notificationService: _trayIcon,
+            isAppFocusedProvider: () => _mainWindow is { IsVisible: true, IsActive: true });
 
         _overlayWindow = new OverlayWindow(localization);
         _mainWindow = new MainWindow(_viewModel);

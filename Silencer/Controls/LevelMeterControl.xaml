@@ -94,19 +94,7 @@
             </Canvas>
         </Grid>
 
-        <!-- Scale labels (-60 .. 0 dBFS) -->
-        <Grid Grid.Row="2" Margin="0,2,0,0">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-            <TextBlock Grid.Column="0" Text="-60" HorizontalAlignment="Left" Foreground="#7A7A82" FontSize="10.5" Typography.NumeralAlignment="Tabular" />
-            <TextBlock Grid.Column="0" Grid.ColumnSpan="2" Text="-45" HorizontalAlignment="Center" Foreground="#7A7A82" FontSize="10.5" Typography.NumeralAlignment="Tabular" />
-            <TextBlock Grid.Column="1" Grid.ColumnSpan="2" Text="-30" HorizontalAlignment="Center" Foreground="#7A7A82" FontSize="10.5" Typography.NumeralAlignment="Tabular" />
-            <TextBlock Grid.Column="2" Grid.ColumnSpan="2" Text="-15" HorizontalAlignment="Center" Foreground="#7A7A82" FontSize="10.5" Typography.NumeralAlignment="Tabular" />
-            <TextBlock Grid.Column="3" Text="0" HorizontalAlignment="Right" Foreground="#7A7A82" FontSize="10.5" Typography.NumeralAlignment="Tabular" />
-        </Grid>
+        <!-- Scale labels (-60 .. 0 dBFS), pixel-aligned with tick marks -->
+        <Canvas x:Name="ScaleLabelsCanvas" Grid.Row="2" Height="16" Margin="0,2,0,0" IsHitTestVisible="False" />
     </Grid>
 </UserControl>

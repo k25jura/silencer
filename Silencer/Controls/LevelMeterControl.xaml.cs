@@ -15,6 +15,7 @@ public partial class LevelMeterControl : UserControl
     private static readonly SolidColorBrush AlertFillBrush = Freeze(new SolidColorBrush(Color.FromRgb(0xE5, 0x48, 0x4D)));
     private static readonly SolidColorBrush PausedFillBrush = Freeze(new SolidColorBrush(Color.FromRgb(0x4A, 0x4A, 0x4F)));
     private static readonly SolidColorBrush TickLineBrush = Freeze(new SolidColorBrush(Color.FromRgb(0x38, 0x38, 0x3F)));
+    private static readonly SolidColorBrush ScaleLabelBrush = Freeze(new SolidColorBrush(Color.FromRgb(0x7A, 0x7A, 0x82)));
 
     private static readonly Duration BadgeFadeIn = new(TimeSpan.FromMilliseconds(130));
     private static readonly Duration BadgeFadeOut = new(TimeSpan.FromMilliseconds(170));
@@ -107,13 +108,15 @@ public partial class LevelMeterControl : UserControl
     private void RebuildTickLines()
     {
         TicksCanvas.Children.Clear();
+        ScaleLabelsCanvas.Children.Clear();
         double width = MeterTrackHost.ActualWidth;
         if (width <= 6)
         {
             return;
         }
 
-        const int intervals = 4; // -60, -45, -30, -15, 0
+        string[] labels = ["-60", "-45", "-30", "-15", "0"];
+        int intervals = labels.Length - 1;
         for (int i = 0; i <= intervals; i++)
         {
             double x = i == 0 ? 1.0 : i == intervals ? width - 2.0 : width * i / intervals;
@@ -128,6 +131,26 @@ public partial class LevelMeterControl : UserControl
             Canvas.SetLeft(tick, x - 0.75);
             Canvas.SetTop(tick, 4);
             TicksCanvas.Children.Add(tick);
+
+            var tb = new TextBlock
+            {
+                Text = labels[i],
+                Foreground = ScaleLabelBrush,
+                FontSize = 10.5
+            };
+            System.Windows.Documents.Typography.SetNumeralAlignment(tb, FontNumeralAlignment.Tabular);
+            tb.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            double labelW = tb.DesiredSize.Width;
+
+            double labelLeft = i == 0
+                ? 0.0
+                : i == intervals
+                    ? Math.Max(0.0, width - labelW)
+                    : Math.Clamp(x - (labelW / 2.0), 0.0, Math.Max(0.0, width - labelW));
+
+            Canvas.SetLeft(tb, labelLeft);
+            Canvas.SetTop(tb, 0);
+            ScaleLabelsCanvas.Children.Add(tb);
         }
     }
 

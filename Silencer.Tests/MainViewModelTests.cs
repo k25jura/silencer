@@ -111,7 +111,7 @@ public sealed class MainViewModelTests : IDisposable
         public void PlayFile(string filePath, float volume, Action? onFinished = null) { Plays++; LastVolume = volume; onFinished?.Invoke(); }
         public void PlayFallback(Action? onFinished = null) { Plays++; onFinished?.Invoke(); }
         public void SetLiveVolume(float volume) => LastVolume = volume;
-        public void FadeOutAndStop() => FadeOuts++;
+        public void StopPlayback() => FadeOuts++;
     }
 
     private sealed class StubUpdateChecker(UpdateCheckResult result) : IUpdateCheckService
@@ -492,5 +492,35 @@ public sealed class MainViewModelTests : IDisposable
         vm.WindowsNotificationsEnabled = false;
         vm.TogglePauseCommand.Execute(null);
         Assert.Equal(3, notifications.Sent.Count);
+    }
+
+    [Fact]
+    public void WindowsNotifications_SuppressedWhenAppWindowIsFocused()
+    {
+        bool focused = true;
+        var configService = new ConfigService(_configPath);
+        var monitor = new FakeAudioMonitor();
+        var notifications = new RecordingNotificationService();
+        using var sound = new SoundAlertService(() => TimeSpan.Zero, new CountingSoundBackend());
+        var loc = new LocalizationService("en");
+
+        using var vm = new MainViewModel(
+            monitor,
+            sound,
+            configService,
+            loc,
+            a => a(),
+            new FakeStartupService(),
+            notificationService: notifications,
+            isAppFocusedProvider: () => focused);
+
+        // Focused -> no notification
+        vm.TogglePauseCommand.Execute(null);
+        Assert.Empty(notifications.Sent);
+
+        // Unfocused / minimized -> notification appears
+        focused = false;
+        vm.TogglePauseCommand.Execute(null);
+        Assert.Single(notifications.Sent);
     }
 }

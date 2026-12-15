@@ -29,7 +29,7 @@
                    Foreground="{StaticResource TextSecondaryBrush}"
                    FontSize="11.5"
                    TextWrapping="Wrap"
-                   Margin="0,2,0,10">
+                   Margin="0,3,0,10">
             <TextBlock.Style>
                 <Style TargetType="TextBlock">
                     <Style.Triggers>
@@ -44,8 +44,8 @@
             </TextBlock.Style>
         </TextBlock>
 
-        <!-- Scale tick labels above slider -->
-        <Grid x:Name="TickLabelsGrid" Margin="0,0,0,4" />
+        <!-- Pixel-aligned tick labels above slider -->
+        <Canvas x:Name="TickLabelsCanvas" Height="16" Margin="0,0,0,4" IsHitTestVisible="False" />
 
         <!-- Slider with subtle vertical tick hairlines behind track -->
         <Grid Height="24">

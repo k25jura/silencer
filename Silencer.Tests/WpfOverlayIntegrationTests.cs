@@ -36,7 +36,7 @@ public sealed class WpfOverlayIntegrationTests
         public void PlayFile(string filePath, float volume, Action? onFinished = null) => onFinished?.Invoke();
         public void PlayFallback(Action? onFinished = null) => onFinished?.Invoke();
         public void SetLiveVolume(float volume) { }
-        public void FadeOutAndStop() { }
+        public void StopPlayback() { }
     }
 
     private sealed class NullStartupStore : IStartupRegistryStore

@@ -1,0 +1,46 @@
+<UserControl x:Class="Silencer.Controls.TimeInputControl"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             SnapsToDevicePixels="True">
+    <Border x:Name="InputFrame"
+            Height="36"
+            Background="{StaticResource ControlBgBrush}"
+            BorderBrush="{StaticResource BorderStrokeBrush}"
+            BorderThickness="1"
+            CornerRadius="6"
+            Padding="10,0">
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- UWP Fluent Clock Icon -->
+            <TextBlock Grid.Column="0"
+                       Text="&#xE823;"
+                       FontFamily="{StaticResource FluentIconFont}"
+                       FontSize="13.5"
+                       Foreground="{StaticResource TextSecondaryBrush}"
+                       VerticalAlignment="Center"
+                       Margin="0,0,9,0" />
+
+            <TextBox x:Name="TimeTextBox"
+                     Grid.Column="1"
+                     Background="Transparent"
+                     BorderThickness="0"
+                     Foreground="{StaticResource TextPrimaryBrush}"
+                     CaretBrush="{StaticResource AccentWhiteBrush}"
+                     SelectionBrush="#44EDEDED"
+                     FontSize="13"
+                     FontWeight="Medium"
+                     Typography.NumeralAlignment="Tabular"
+                     VerticalContentAlignment="Center"
+                     MaxLength="5"
+                     PreviewTextInput="OnPreviewTextInput"
+                     PreviewKeyDown="OnPreviewKeyDown"
+                     TextChanged="OnTextChanged"
+                     GotKeyboardFocus="OnGotKeyboardFocus"
+                     LostKeyboardFocus="OnLostKeyboardFocus" />
+        </Grid>
+    </Border>
+</UserControl>

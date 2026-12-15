@@ -3,6 +3,8 @@
 
     <!-- Bundled Manrope font (Regular, Medium, SemiBold, Bold; Latin + Cyrillic; SIL OFL 1.1) -->
     <FontFamily x:Key="AppFontFamily">pack://application:,,,/Silencer;component/Assets/Fonts/#Manrope</FontFamily>
+    <!-- Windows 11 Fluent / UWP icon glyph font (with Win10 MDL2 fallback) -->
+    <FontFamily x:Key="FluentIconFont">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
 
     <!-- Monochrome dark tokens aligned with Reeled / reeled.app -->
     <Color x:Key="BgOuterColor">#0B0B0B</Color>
@@ -511,15 +513,19 @@
                                Focusable="False"
                                PopupAnimation="Fade">
                             <Border MinWidth="{TemplateBinding ActualWidth}"
-                                    MaxHeight="220"
+                                    MaxHeight="280"
                                     Background="{StaticResource LayerBgBrush}"
                                     BorderBrush="{StaticResource BorderStrokeBrush}"
                                     BorderThickness="1"
                                     CornerRadius="6"
                                     Padding="0,3"
                                     SnapsToDevicePixels="True">
-                                <ScrollViewer VerticalScrollBarVisibility="Auto"
+                                <ScrollViewer CanContentScroll="False"
+                                              VerticalScrollBarVisibility="Auto"
                                               HorizontalScrollBarVisibility="Disabled">
+                                    <ScrollViewer.Resources>
+                                        <Style TargetType="ScrollBar" BasedOn="{StaticResource MonochromeScrollBarStyle}" />
+                                    </ScrollViewer.Resources>
                                     <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Contained" />
                                 </ScrollViewer>
                             </Border>
