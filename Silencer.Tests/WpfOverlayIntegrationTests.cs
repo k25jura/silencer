@@ -139,9 +139,17 @@ public sealed class WpfOverlayIntegrationTests
                 IntPtr hwnd = helper.EnsureHandle();
                 Assert.NotEqual(IntPtr.Zero, hwnd);
 
+                // Force full WPF template instantiation & layout pass across all pages
+                window.Measure(new Size(600, 800));
+                window.Arrange(new Rect(0, 0, 600, 800));
+                window.UpdateLayout();
+
                 // Exercise all three pages, language switch preserving choices, and graph toggle
                 vm.OpenSettingsCommand.Execute(null);
                 Assert.True(vm.IsSettingsPage);
+                window.Measure(new Size(600, 800));
+                window.Arrange(new Rect(0, 0, 600, 800));
+                window.UpdateLayout();
 
                 vm.SoundPreset = AlertSoundPreset.LowPulse;
                 vm.OverlayPosition = OverlayPosition.BottomRight;
