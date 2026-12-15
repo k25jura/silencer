@@ -1,0 +1,12 @@
+name: Other
+description: Ask a question, share feedback, or raise anything that doesn't fit a bug or feature request.
+title: "[Other]: "
+labels: ["question"]
+body:
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: Describe your question, feedback, or topic.
+    validations:
+      required: true

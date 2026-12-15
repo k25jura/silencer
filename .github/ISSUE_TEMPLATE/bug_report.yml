@@ -1,0 +1,62 @@
+name: Bug report
+description: Report a crash, audio issue, UI glitch, or unexpected behavior.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for reporting a bug. Fill in what you can so it's easy to reproduce.
+
+  - type: input
+    id: version
+    attributes:
+      label: Silencer version
+      placeholder: e.g. v1.0.0 (standalone or framework-dependent)
+    validations:
+      required: true
+
+  - type: input
+    id: os
+    attributes:
+      label: Windows version
+      placeholder: e.g. Windows 11 24H2 / Windows 10 22H2
+    validations:
+      required: true
+
+  - type: input
+    id: audio_setup
+    attributes:
+      label: Microphone & audio setup
+      description: Optional, helpful for WASAPI, threshold, or alert sound bugs.
+      placeholder: e.g. HyperX QuadCast, SteelSeries Sonar, Voicemeeter, Bluetooth headset
+
+  - type: textarea
+    id: what_happened
+    attributes:
+      label: What happened?
+      description: Describe the bug clearly.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open Silencer
+        2. Go to Settings -> ...
+        3. Observe ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What you expected to happen instead.
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: Screenshots, logs, or config.json
+      description: Drop screenshots here or paste relevant Event Viewer error details.
