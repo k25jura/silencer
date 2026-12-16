@@ -59,7 +59,7 @@
   "Settings_MeterOverlayStartupHint": "Automatically show the desktop loudness bar when Silencer launches.",
   "Settings_MeterOverlayPosition": "Position and size",
   "Settings_MeterOverlayPositionHint": "Unlock the overlay to drag it anywhere and resize from its corners.",
-  "Settings_MeterOverlayEdit": "Edit position & size",
+  "Settings_MeterOverlayEdit": "Edit overlay",
   "Settings_MeterOverlayLock": "Lock overlay",
   "Settings_MeterOverlayOpacity": "Overlay opacity",
   "Settings_MeterOverlayOpacityHint": "Controls overall visibility of the desktop loudness bar.",

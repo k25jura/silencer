@@ -9,7 +9,6 @@ public partial class PositionPickerControl : UserControl
 {
     private static readonly SolidColorBrush SelectedBgBrush = Freeze(new SolidColorBrush(Color.FromRgb(0x28, 0x28, 0x30)));
     private static readonly SolidColorBrush SelectedBorderBrush = Freeze(new SolidColorBrush(Color.FromRgb(0xED, 0xED, 0xED)));
-    private static readonly SolidColorBrush SelectedPillBrush = Freeze(new SolidColorBrush(Color.FromRgb(0xED, 0xED, 0xED)));
 
     public static readonly DependencyProperty SelectedPositionProperty = DependencyProperty.Register(
         nameof(SelectedPosition),
@@ -65,15 +64,13 @@ public partial class PositionPickerControl : UserControl
             {
                 tile.Background = SelectedBgBrush;
                 tile.BorderBrush = SelectedBorderBrush;
-                tile.BorderThickness = new Thickness(1.25);
-                tile.Foreground = SelectedPillBrush;
+                tile.BorderThickness = new Thickness(1.5);
             }
             else
             {
                 tile.ClearValue(BackgroundProperty);
                 tile.ClearValue(BorderBrushProperty);
                 tile.ClearValue(BorderThicknessProperty);
-                tile.ClearValue(ForegroundProperty);
             }
         }
     }

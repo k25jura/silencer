@@ -655,15 +655,19 @@
                             BorderThickness="{TemplateBinding BorderThickness}"
                             CornerRadius="6"
                             SnapsToDevicePixels="True">
-                        <Grid Margin="{TemplateBinding Padding}">
+                        <Grid>
                             <TextBlock x:Name="PlaceholderText"
                                        Text="{TemplateBinding Tag}"
                                        Foreground="{StaticResource TextTertiaryBrush}"
                                        FontSize="{TemplateBinding FontSize}"
+                                       Margin="12,0,12,0"
+                                       HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                                        VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis"
                                        IsHitTestVisible="False"
                                        Visibility="Collapsed" />
                             <ScrollViewer x:Name="PART_ContentHost"
+                                          Margin="0"
                                           VerticalAlignment="Center"
                                           HorizontalScrollBarVisibility="Hidden"
                                           VerticalScrollBarVisibility="Hidden" />

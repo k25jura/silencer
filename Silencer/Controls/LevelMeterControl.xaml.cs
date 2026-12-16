@@ -14,14 +14,15 @@ public partial class LevelMeterControl : UserControl
     private static readonly SolidColorBrush NormalFillBrush = Freeze(new SolidColorBrush(Color.FromRgb(0xED, 0xED, 0xED)));
     private static readonly SolidColorBrush AlertFillBrush = Freeze(new SolidColorBrush(Color.FromRgb(0xE5, 0x48, 0x4D)));
     private static readonly SolidColorBrush PausedFillBrush = Freeze(new SolidColorBrush(Color.FromRgb(0x4A, 0x4A, 0x4F)));
-    private static readonly SolidColorBrush TickLineBrush = Freeze(new SolidColorBrush(Color.FromRgb(0x38, 0x38, 0x3F)));
-    private static readonly SolidColorBrush ScaleLabelBrush = Freeze(new SolidColorBrush(Color.FromRgb(0x7A, 0x7A, 0x82)));
+    private static readonly SolidColorBrush TickPillBrush = Freeze(new SolidColorBrush(Color.FromArgb(0x78, 0x7A, 0x7A, 0x84)));
+    private static readonly SolidColorBrush ScaleLabelBrush = Freeze(new SolidColorBrush(Color.FromRgb(0x88, 0x88, 0x90)));
 
     private static readonly Duration BadgeFadeIn = new(TimeSpan.FromMilliseconds(130));
     private static readonly Duration BadgeFadeOut = new(TimeSpan.FromMilliseconds(170));
 
     private bool _isDraggingThreshold;
     private bool _isPickerHovered;
+    private double _currentBarHeight = 14.0;
 
     public static readonly DependencyProperty LevelDbProperty = DependencyProperty.Register(
         nameof(LevelDb),
@@ -149,6 +150,14 @@ public partial class LevelMeterControl : UserControl
         }
     }
 
+    private static void OnVisualPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is LevelMeterControl meter)
+        {
+            meter.UpdateVisuals();
+        }
+    }
+
     private void ApplyLayoutOptions()
     {
         BadgeRow.Height = ShowThresholdBadge ? new GridLength(24) : new GridLength(0);
@@ -159,24 +168,24 @@ public partial class LevelMeterControl : UserControl
 
         if (IsCompactResizable)
         {
-            TrackRow.Height = new GridLength(1, GridUnitType.Star);
             bool showLabels = ActualHeight <= 0 || ActualHeight >= 42.0;
             ScaleLabelsRow.Height = showLabels ? new GridLength(18) : new GridLength(0);
             ScaleLabelsCanvas.Visibility = showLabels ? Visibility.Visible : Visibility.Collapsed;
+
+            double availableForTrack = ActualHeight > 0
+                ? Math.Max(22.0, ActualHeight - (showLabels ? 18.0 : 0.0))
+                : 28.0;
+
+            _currentBarHeight = Math.Clamp(availableForTrack - 14.0, 10.0, 26.0);
+            double trackRowHeight = Math.Min(availableForTrack, _currentBarHeight + 14.0);
+            TrackRow.Height = new GridLength(trackRowHeight);
         }
         else
         {
-            TrackRow.Height = new GridLength(28);
+            _currentBarHeight = 14.0;
+            TrackRow.Height = new GridLength(30);
             ScaleLabelsRow.Height = new GridLength(18);
             ScaleLabelsCanvas.Visibility = Visibility.Visible;
-        }
-    }
-
-    private static void OnVisualPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
-    {
-        if (d is LevelMeterControl meter)
-        {
-            meter.UpdateVisuals();
         }
     }
 
@@ -184,42 +193,44 @@ public partial class LevelMeterControl : UserControl
     {
         TicksCanvas.Children.Clear();
         ScaleLabelsCanvas.Children.Clear();
+
         double width = MeterTrackHost.ActualWidth;
-        double trackAreaHeight = MeterTrackHost.ActualHeight > 0 ? MeterTrackHost.ActualHeight : 28.0;
         if (width <= 6)
         {
             return;
         }
 
-        double barHeight = IsCompactResizable
-            ? Math.Clamp(trackAreaHeight * 0.46, 8.0, 26.0)
-            : 12.0;
-        double tickHeight = IsCompactResizable
-            ? Math.Clamp(barHeight + 8.0, 14.0, Math.Max(14.0, trackAreaHeight - 2.0))
-            : 20.0;
-        double tickTop = Math.Max(0.0, (trackAreaHeight - tickHeight) / 2.0);
+        double barHeight = _currentBarHeight;
+        double padV = Math.Clamp(Math.Round(barHeight * 0.22), 2.0, 4.5);
+        double pillHeight = Math.Max(4.0, barHeight - (padV * 2.0));
 
         string[] labels = ["-60", "-45", "-30", "-15", "0"];
         int intervals = labels.Length - 1;
         for (int i = 0; i <= intervals; i++)
         {
             double x = i == 0 ? 1.0 : i == intervals ? width - 2.0 : width * i / intervals;
-            var tick = new Rectangle
+
+            // Interior section dividers only (keeps semicircular pill ends clean)
+            if (i > 0 && i < intervals)
             {
-                Width = 1.5,
-                Height = tickHeight,
-                Fill = TickLineBrush,
-                RadiusX = 0.75,
-                RadiusY = 0.75
-            };
-            Canvas.SetLeft(tick, x - 0.75);
-            Canvas.SetTop(tick, tickTop);
-            TicksCanvas.Children.Add(tick);
+                var tickPill = new Rectangle
+                {
+                    Width = 2.0,
+                    Height = pillHeight,
+                    Fill = TickPillBrush,
+                    RadiusX = 1.0,
+                    RadiusY = 1.0
+                };
+                Canvas.SetLeft(tickPill, x - 1.0);
+                Canvas.SetTop(tickPill, padV);
+                TicksCanvas.Children.Add(tickPill);
+            }
 
             var tb = new TextBlock
             {
                 Text = labels[i],
                 Foreground = ScaleLabelBrush,
+                FontFamily = FontFamily,
                 FontSize = 10.5
             };
             System.Windows.Documents.Typography.SetNumeralAlignment(tb, FontNumeralAlignment.Tabular);
@@ -241,30 +252,31 @@ public partial class LevelMeterControl : UserControl
     private void UpdateVisuals()
     {
         double width = MeterTrackHost.ActualWidth;
-        double trackAreaHeight = MeterTrackHost.ActualHeight > 0 ? MeterTrackHost.ActualHeight : 28.0;
+        double trackAreaHeight = MeterTrackHost.ActualHeight > 0 ? MeterTrackHost.ActualHeight : TrackRow.Height.Value;
         if (width <= 2)
         {
             return;
         }
 
-        double barHeight = IsCompactResizable
-            ? Math.Clamp(trackAreaHeight * 0.46, 8.0, 26.0)
-            : 12.0;
+        double barHeight = _currentBarHeight;
         double barRadius = barHeight / 2.0;
         TrackBorder.Height = barHeight;
         TrackBorder.CornerRadius = new CornerRadius(barRadius);
         LevelFillBar.CornerRadius = new CornerRadius(barRadius);
 
-        double pickerHeight = IsCompactResizable
-            ? Math.Clamp(barHeight + 14.0, 20.0, Math.Max(20.0, trackAreaHeight))
-            : 26.0;
+        double pickerHeight = Math.Clamp(barHeight + 14.0, 22.0, Math.Max(22.0, trackAreaHeight));
         ThresholdPicker.Height = pickerHeight;
-        ThresholdLine.Height = Math.Max(10.0, pickerHeight - 6.0);
         Canvas.SetTop(ThresholdPicker, Math.Max(0.0, (trackAreaHeight - pickerHeight) / 2.0));
 
         double levelNorm = NormalizeDb(LevelDb);
         double thresholdNorm = NormalizeDb(ThresholdDb);
         double sustainNorm = Math.Clamp(SustainProgress, 0.0, 1.0);
+
+        double markerX = Math.Clamp(width * thresholdNorm, 1.0, width - 1.0);
+
+        // Subtle red tint from threshold line to 0 dBFS
+        ThresholdDangerZone.Width = Math.Max(0.0, width - markerX);
+        ThresholdDangerZone.Opacity = IsPaused ? 0.35 : 1.0;
 
         LevelFillBar.Width = IsPaused ? 0 : width * levelNorm;
         LevelFillBar.Background = IsPaused
@@ -275,8 +287,7 @@ public partial class LevelMeterControl : UserControl
 
         SustainProgressBar.Width = IsPaused ? 0 : width * sustainNorm;
 
-        double markerX = Math.Clamp(width * thresholdNorm, 1.0, width - 1.0);
-        // ThresholdPicker is 18px wide with both arrow and 2px vertical line centered at X=9
+        // ThresholdPicker is 18px wide with top/bottom rounded arrows and vertical stem centered at X=9
         Canvas.SetLeft(ThresholdPicker, markerX - 9.0);
 
         PickerValueText.Text = string.Format(CultureInfo.InvariantCulture, "{0:0.#} dBFS", ThresholdDb);

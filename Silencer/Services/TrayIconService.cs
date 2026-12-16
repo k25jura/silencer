@@ -93,11 +93,13 @@ public sealed class TrayIconService : IWindowsNotificationService, IDisposable
 
     public void ShowNotification(string title, string message, Action? onClicked = null)
     {
-        if (_disposed || Win32.IsDoNotDisturbActive())
+        if (_disposed)
         {
             return;
         }
 
+        // Delegate directly to Windows Shell / Notification Center so Focus Assist / Do Not Disturb
+        // delivers notifications silently into Notification Center without desktop banners or sound.
         _pendingNotificationAction = onClicked;
         try
         {

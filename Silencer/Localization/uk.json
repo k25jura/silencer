@@ -59,7 +59,7 @@
   "Settings_MeterOverlayStartupHint": "Автоматично показувати шкалу гучності при запуску Silencer.",
   "Settings_MeterOverlayPosition": "Позиція та розмір",
   "Settings_MeterOverlayPositionHint": "Розблокуйте оверлей, щоб перетягнути його та змінити розмір за кути.",
-  "Settings_MeterOverlayEdit": "Змінити позицію і розмір",
+  "Settings_MeterOverlayEdit": "Редагувати оверлей",
   "Settings_MeterOverlayLock": "Закріпити оверлей",
   "Settings_MeterOverlayOpacity": "Непрозорість оверлею",
   "Settings_MeterOverlayOpacityHint": "Керує загальною видимістю шкали гучності на робочому столі.",

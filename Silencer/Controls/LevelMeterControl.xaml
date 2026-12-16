@@ -2,10 +2,10 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              SnapsToDevicePixels="True">
-    <Grid>
+    <Grid VerticalAlignment="Center">
         <Grid.RowDefinitions>
             <RowDefinition x:Name="BadgeRow" Height="24" />
-            <RowDefinition x:Name="TrackRow" Height="28" />
+            <RowDefinition x:Name="TrackRow" Height="30" />
             <RowDefinition x:Name="ScaleLabelsRow" Height="18" />
         </Grid.RowDefinitions>
 
@@ -29,7 +29,7 @@
             </Border>
         </Canvas>
 
-        <!-- Discord-style tick lines + pill-rounded meter bar + centered aligned threshold picker -->
+        <!-- Rounded meter bar with interior pill ticks, subtle red beyond-threshold zone, and dual-arrow threshold picker -->
         <Grid x:Name="MeterTrackHost"
               Grid.Row="1"
               Background="Transparent"
@@ -38,23 +38,29 @@
               MouseMove="OnMeterMouseMove"
               MouseLeftButtonUp="OnMeterMouseUp">
 
-            <!-- Vertical dB tick lines behind the track (Discord style) -->
-            <Canvas x:Name="TicksCanvas" IsHitTestVisible="False" />
-
             <!-- Pill-rounded progress bar -->
             <Border x:Name="TrackBorder"
-                    Height="12"
+                    Height="14"
                     VerticalAlignment="Center"
                     Background="#1B1B1F"
-                    CornerRadius="6"
+                    CornerRadius="7"
                     ClipToBounds="True">
                 <Grid>
+                    <!-- Subtle red highlight covering the zone beyond the threshold -->
+                    <Border x:Name="ThresholdDangerZone"
+                            HorizontalAlignment="Right"
+                            Width="0"
+                            Background="#2EE5484D"
+                            IsHitTestVisible="False" />
+
+                    <!-- Live microphone level fill -->
                     <Border x:Name="LevelFillBar"
                             HorizontalAlignment="Left"
                             Width="0"
                             Background="#EDEDED"
-                            CornerRadius="6" />
+                            CornerRadius="7" />
 
+                    <!-- Sustain progress indicator along bottom edge -->
                     <Border x:Name="SustainProgressBar"
                             HorizontalAlignment="Left"
                             VerticalAlignment="Bottom"
@@ -63,39 +69,56 @@
                             Background="#E5484D"
                             CornerRadius="1"
                             Opacity="0.95" />
+
+                    <!-- Interior rounded thin pill section indicators -->
+                    <Canvas x:Name="TicksCanvas" IsHitTestVisible="False" />
                 </Grid>
             </Border>
 
-            <!-- Perfectly symmetric aligned threshold picker (arrow + vertical line share exact center) -->
+            <!-- Soft rounded dual-arrow threshold indicator (top & bottom arrows + vertical stem) -->
             <Canvas>
                 <Grid x:Name="ThresholdPicker"
                       Width="18"
-                      Height="26"
+                      Height="28"
                       Canvas.Top="1"
                       Canvas.Left="0"
                       Background="Transparent"
                       Cursor="SizeWE"
                       MouseEnter="OnPickerMouseEnter"
                       MouseLeave="OnPickerMouseLeave">
-                    <Polygon Points="0,0 8,0 4,5"
-                             Width="8"
-                             Height="5"
-                             HorizontalAlignment="Center"
-                             VerticalAlignment="Top"
-                             Fill="#E5484D" />
+                    <!-- Top rounded downward pointer -->
+                    <Path x:Name="TopThresholdArrow"
+                          Data="M 1.4,0.8 L 6.6,0.8 Q 8.0,0.8 7.2,2.1 L 4.7,5.4 Q 4.0,6.3 3.3,5.4 L 0.8,2.1 Q 0.0,0.8 1.4,0.8 Z"
+                          Width="8"
+                          Height="6"
+                          Stretch="Fill"
+                          HorizontalAlignment="Center"
+                          VerticalAlignment="Top"
+                          Fill="#E5484D" />
+
+                    <!-- Rounded vertical line spanning bar -->
                     <Border x:Name="ThresholdLine"
-                            Width="2"
-                            Height="20"
-                            Margin="0,4,0,0"
+                            Width="2.2"
+                            Margin="0,4,0,4"
                             HorizontalAlignment="Center"
-                            VerticalAlignment="Top"
+                            VerticalAlignment="Stretch"
                             Background="#E5484D"
-                            CornerRadius="1" />
+                            CornerRadius="1.1" />
+
+                    <!-- Bottom rounded upward pointer -->
+                    <Path x:Name="BottomThresholdArrow"
+                          Data="M 1.4,5.5 L 6.6,5.5 Q 8.0,5.5 7.2,4.2 L 4.7,0.9 Q 4.0,0.0 3.3,0.9 L 0.8,4.2 Q 0.0,5.5 1.4,5.5 Z"
+                          Width="8"
+                          Height="6"
+                          Stretch="Fill"
+                          HorizontalAlignment="Center"
+                          VerticalAlignment="Bottom"
+                          Fill="#E5484D" />
                 </Grid>
             </Canvas>
         </Grid>
 
-        <!-- Scale labels (-60 .. 0 dBFS), pixel-aligned with tick marks -->
+        <!-- Scale labels (-60 .. 0 dBFS), tucked cleanly right below the meter -->
         <Canvas x:Name="ScaleLabelsCanvas" Grid.Row="2" Height="16" Margin="0,2,0,0" IsHitTestVisible="False" />
     </Grid>
 </UserControl>

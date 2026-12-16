@@ -153,6 +153,12 @@ public partial class MainWindow : Window
         }
     }
 
+    private void OnOpenOverlaySettingsClicked(object sender, RoutedEventArgs e)
+    {
+        _viewModel.NavigateTo(AppPage.Settings);
+        ScrollToMeterOverlaySection();
+    }
+
     public void ScrollToMeterOverlaySection()
     {
         Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () =>

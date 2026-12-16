@@ -10,10 +10,13 @@
         ShowInTaskbar="False"
         ShowActivated="False"
         ResizeMode="NoResize"
+        TextOptions.TextFormattingMode="Ideal"
+        TextOptions.TextRenderingMode="ClearType"
         SnapsToDevicePixels="True"
         UseLayoutRounding="True">
 
     <Window.Resources>
+        <FontFamily x:Key="MeterOverlayFont">pack://application:,,,/Silencer;component/Assets/Fonts/#Manrope</FontFamily>
         <Style x:Key="OverlayCircleButtonStyle" TargetType="Button">
             <Setter Property="Width" Value="26" />
             <Setter Property="Height" Value="26" />
@@ -149,18 +152,19 @@
         <Grid x:Name="MeterCardHost" Margin="8,34,8,8">
             <!-- User-controlled overall opacity layer -->
             <Grid x:Name="MeterContentHost" Opacity="1.0">
-                <!-- Optional dark card backdrop (0% opacity by default) -->
+                <!-- Optional pure black card backdrop (0% opacity by default) -->
                 <Border x:Name="CardBackgroundBorder"
-                        Background="#E8141418"
-                        BorderBrush="#42FFFFFF"
+                        Background="#101010"
+                        BorderBrush="#262626"
                         BorderThickness="1"
-                        CornerRadius="8"
+                        CornerRadius="10"
                         Opacity="0.0"
                         IsHitTestVisible="False" />
 
-                <!-- Exact Home loudness meter bar (non-interactive, compact resizable) -->
+                <!-- Exact Home loudness meter bar (Manrope font, balanced padding, compact resizable) -->
                 <controls:LevelMeterControl x:Name="OverlayLevelMeter"
-                                            Margin="10,5"
+                                            Margin="14,8"
+                                            FontFamily="{StaticResource MeterOverlayFont}"
                                             IsInteractive="False"
                                             ShowThresholdBadge="False"
                                             IsCompactResizable="True"
