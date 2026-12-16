@@ -14,33 +14,34 @@ Lightweight Windows desktop utility (.NET 8 WPF + NAudio) that monitors micropho
 
 ## Download
 
-Download the latest release from [GitHub Releases](https://github.com/k25jura/silencer/releases/latest):
+Download the latest release from [GitHub Releases](https://github.com/k25jura/silencer/releases/latest) (see [CHANGELOG.md](CHANGELOG.md) for release history):
 
-- **`Silencer-v1.0.0-win-x64-standalone.exe`** - Self-contained single-file executable (no .NET runtime required).
-- **`Silencer-v1.0.0-win-x64.exe`** - Lightweight (~1.3 MB) single-file executable (requires [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)).
+- **`Silencer-v1.1.0-win-x64-standalone.exe`** - Self-contained single-file executable (no .NET runtime required).
+- **`Silencer-v1.1.0-win-x64.exe`** - Lightweight (~1.3 MB) single-file executable (requires [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)).
 
 ## Features
 - **Low-latency WASAPI capture** via `NAudio` (`WasapiCapture` + `MMDeviceEnumerator` + live hot-plug/default device notifications), supporting 32-bit IEEE float (`WaveFormatExtensible`) and 16/24/32-bit PCM.
 - **Anti-spike DSP:** RMS to dBFS (`20 * log10(RMS + 1e-6)`), time-based 50ms attack / 300ms decay smoothing, configurable sustain duration (100-500ms) with 1.5 dB release hysteresis.
 - **Guided 3-step calibration:** Measures room noise, normal speech, and loud speech to recommend threshold and sustain duration.
-- **Focus-safe click-through overlay:** Frameless transparent topmost window (`WS_EX_TRANSPARENT | WS_EX_LAYERED | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW`), expanded dark-backed red vignette, double-proof dark-outlined Manrope warning message + matched-height triangle icon, 7 taskbar-aware screen positions, fade-only transitions, toggleable pulse animation, and optional hold-until-sound-ends mode.
+- **Desktop loudness bar overlay:** Pin the live microphone level meter directly on your desktop from the Home split button or tray menu. Opens unlocked on its first appearance per session with a dashed drag border, 4 corner resize grips, and quick Settings / Lock / Close circle controls, then locks into click-through mode (`WS_EX_TRANSPARENT`) when confirmed or clicked away. Remembers position, size, overall opacity, background opacity (0% transparent card by default), and optional auto-show on startup.
+- **Customizable click-through alert overlay:** Frameless transparent topmost window (`WS_EX_TRANSPARENT | WS_EX_LAYERED | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW`) with smooth GPU-cached appear/disappear animations, visual 9-position monitor preview picker, custom glow color (presets + `#RRGGBB` hex) and intensity (0-100%), custom alert title/subtitle text, inline text layout, toggleable visibility shadow, pulse animation, hold-until-sound-ends mode, and a pinned **Test alert** button in Settings.
 - **Configurable notification audio:** Normalized built-in presets (`Soft chime`, `Crisp ping`, `Low pulse`, `Windows exclamation`) + custom audio file picker (`.wav`, `.mp3`, `.ogg`, `.aiff`, `.m4a`, `.wma`), live volume control from both Home and Settings, Play/Stop preview, and strict configurable cooldown (1.0-5.0s).
-- **Schedule & Windows integration:** Auto-enable monitoring on a customizable `HH:mm` schedule (including overnight windows), native Windows 11 dark tray menu (Windhawk-compatible), DND-aware and focus-aware Windows notifications, Start with Windows auto-synced with newer versions and Task Manager, single-instance activation, and automatic GitHub Releases update checker.
-- **Minimal monochrome dark UI:** Bundled Manrope font (Latin + Ukrainian Cyrillic, SIL OFL 1.1), Windows Fluent / UWP icons, frameless rounded level meter with aligned dB ticks and hover/drag threshold picker, collapsible live volume history graph, English / Ukrainian localization, and Danger Zone reset.
+- **Schedule & Windows integration:** Auto-enable monitoring on a customizable `HH:mm` schedule (including overnight windows), **Start minimized to tray** on Windows startup (`--startup`, enabled by default), native Windows 11 dark tray menu (Windhawk-compatible), Windows Notification Center delivery (silent during Do Not Disturb / Focus Assist), Start with Windows auto-synced with newer versions and Task Manager, single-instance activation, and automatic GitHub Releases update checker.
+- **Minimal monochrome dark UI:** Bundled Manrope font (Latin + Ukrainian Cyrillic, SIL OFL 1.1), Windows Fluent / UWP icons, frameless rounded level meter with interior pill dividers, subtle red beyond-threshold zone, rounded dual-arrow threshold picker, collapsible live volume history graph, English / Ukrainian localization, and Danger Zone reset.
 - **Persistence:** Atomically saved to `%LOCALAPPDATA%\Silencer\config.json` via `System.Text.Json`.
 
 ## Structure
 ```text
 Silencer/
   Assets/{silencer.ico,silencer.svg,kjurius-logo.png,Fonts/Manrope-*.ttf}
-  Controls/{LevelMeterControl,OutlinedTextControl,SettingSliderControl,TimeInputControl,VolumeGraphControl}
+  Controls/{LevelMeterControl,OutlinedTextControl,PositionPickerControl,SettingSliderControl,TimeInputControl,VolumeGraphControl}
   Localization/{en,uk}.json
   Models/{AppConfig,AudioDeviceItem}.cs
   Native/Win32.cs
   Services/{AudioMonitorService,AudioSignalProcessor,CalibrationAnalyzer,ConfigService,LocalizationService,ScheduleEvaluator,SoundAlertService,StartupService,TrayIconService,UpdateCheckService}.cs
   Themes/DarkTheme.xaml
   ViewModels/{MainViewModel,RelayCommand}.cs
-  Views/{MainWindow,OverlayWindow}.xaml(.cs)
+  Views/{MainWindow,MeterOverlayWindow,OverlayWindow}.xaml(.cs)
 Silencer.Tests/
 ```
 
