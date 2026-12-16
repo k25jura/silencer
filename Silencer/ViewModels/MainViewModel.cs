@@ -22,14 +22,26 @@ public sealed record LocalizedChoice<T>(T Value, string Label)
     public override string ToString() => Label;
 }
 
-public sealed class OverlayAlertEventArgs(
-    bool pulseEnabled,
-    OverlayPosition position,
-    bool holdUntilSoundEnds) : EventArgs
+public sealed record OverlayAlertOptions(
+    bool PulseEnabled,
+    OverlayPosition Position,
+    bool HoldUntilSoundEnds,
+    string GlowColor,
+    double GlowIntensity,
+    string? TitleText,
+    string? SubtitleText,
+    bool ShowSubtitle,
+    bool TextInline,
+    bool ShowVisibilityShadow);
+
+public sealed record GlowColorPreset(string Label, string Hex);
+
+public sealed class OverlayAlertEventArgs(OverlayAlertOptions options) : EventArgs
 {
-    public bool PulseEnabled { get; } = pulseEnabled;
-    public OverlayPosition Position { get; } = position;
-    public bool HoldUntilSoundEnds { get; } = holdUntilSoundEnds;
+    public OverlayAlertOptions Options { get; } = options;
+    public bool PulseEnabled => Options.PulseEnabled;
+    public OverlayPosition Position => Options.Position;
+    public bool HoldUntilSoundEnds => Options.HoldUntilSoundEnds;
 }
 
 public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
@@ -83,6 +95,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private double _notificationVolume = AppConfig.DefaultNotificationVolume;
     private string? _customSoundPath;
     private bool _minimizeToTray = true;
+    private bool _startMinimizedToTray = true;
     private bool _windowsNotificationsEnabled = true;
     private bool _scheduleEnabled;
     private string _scheduleStartTime = AppConfig.DefaultScheduleStart;
@@ -92,6 +105,23 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private bool _overlayPulseEnabled = true;
     private bool _keepOverlayUntilSoundEnds;
     private OverlayPosition _overlayPosition = OverlayPosition.TopCenter;
+    private string _overlayGlowColor = AppConfig.DefaultOverlayGlowColor;
+    private string _overlayGlowColorInput = AppConfig.DefaultOverlayGlowColor;
+    private double _overlayGlowIntensity = AppConfig.DefaultOverlayGlowIntensity;
+    private string? _overlayTitleText;
+    private string? _overlaySubtitleText;
+    private bool _overlayShowSubtitle = true;
+    private bool _overlayTextInline;
+    private bool _overlayShowVisibilityShadow = true;
+    private bool _showMeterOverlayOnStartup;
+    private bool _isMeterOverlayVisible;
+    private bool _isMeterOverlayUnlocked;
+    private double? _meterOverlayLeft;
+    private double? _meterOverlayTop;
+    private double _meterOverlayWidth = AppConfig.DefaultMeterOverlayWidth;
+    private double _meterOverlayHeight = AppConfig.DefaultMeterOverlayHeight;
+    private double _meterOverlayOpacity = AppConfig.DefaultMeterOverlayOpacity;
+    private double _meterOverlayBackgroundOpacity = AppConfig.DefaultMeterOverlayBackgroundOpacity;
     private bool _startWithWindows;
     private bool _isMonitoring;
     private AudioMonitorErrorKind _errorKind = AudioMonitorErrorKind.None;
@@ -112,6 +142,10 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public event EventHandler<string>? OpenReleasePageRequested;
     public event EventHandler<double>? VolumeSampleRecorded;
     public event EventHandler? StateChanged;
+    public event EventHandler<bool>? MeterOverlayShowRequested;
+    public event EventHandler? MeterOverlayHideRequested;
+    public event EventHandler? MeterOverlayLockRequested;
+    public event EventHandler? MeterOverlayAppearanceChanged;
 
     public MainViewModel(
         IAudioMonitorService audioMonitor,
@@ -179,6 +213,15 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         CheckForUpdatesCommand = new RelayCommand(ExecuteUpdateAction);
         OpenUpdateReleaseCommand = new RelayCommand(() => OpenReleasePageRequested?.Invoke(this, _latestReleaseUrl));
         ToggleMuteNotificationCommand = new RelayCommand(ExecuteToggleMuteNotification);
+        ToggleMeterOverlayCommand = new RelayCommand(ExecuteToggleMeterOverlay);
+        EditMeterOverlayCommand = new RelayCommand(ExecuteEditMeterOverlay);
+        SelectGlowColorPresetCommand = new RelayCommand(param =>
+        {
+            if (param is string hex)
+            {
+                OverlayGlowColor = hex;
+            }
+        });
 
         LoadConfig();
         _startupService.SyncExecutablePathIfEnabled();
@@ -240,7 +283,20 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public ICommand ResetDefaultsCommand { get; }
     public ICommand CheckForUpdatesCommand { get; }
     public ICommand OpenUpdateReleaseCommand { get; }
+    public static IReadOnlyList<GlowColorPreset> GlowColorPresets { get; } =
+    [
+        new("Crimson", "#E5484D"),
+        new("Amber", "#F59E0B"),
+        new("Cyan", "#38BDF8"),
+        new("Violet", "#A855F7"),
+        new("Emerald", "#22C55E"),
+        new("White", "#EDEDED")
+    ];
+
     public ICommand ToggleMuteNotificationCommand { get; }
+    public ICommand ToggleMeterOverlayCommand { get; }
+    public ICommand EditMeterOverlayCommand { get; }
+    public ICommand SelectGlowColorPresetCommand { get; }
 
     public AppPage CurrentPage
     {
@@ -658,6 +714,288 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
             _overlayPosition = value;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(SelectedOverlayPositionLabel));
+            ScheduleSave();
+        }
+    }
+
+    public string SelectedOverlayPositionLabel => _overlayPosition switch
+    {
+        OverlayPosition.TopLeft => _loc["OverlayPos_TopLeft"],
+        OverlayPosition.TopRight => _loc["OverlayPos_TopRight"],
+        OverlayPosition.MiddleLeft => _loc["OverlayPos_MiddleLeft"],
+        OverlayPosition.Center => _loc["OverlayPos_Center"],
+        OverlayPosition.MiddleRight => _loc["OverlayPos_MiddleRight"],
+        OverlayPosition.BottomLeft => _loc["OverlayPos_BottomLeft"],
+        OverlayPosition.BottomCenter => _loc["OverlayPos_BottomCenter"],
+        OverlayPosition.BottomRight => _loc["OverlayPos_BottomRight"],
+        _ => _loc["OverlayPos_TopCenter"]
+    };
+
+    public string OverlayGlowColor
+    {
+        get => _overlayGlowColor;
+        set
+        {
+            var normalized = AppConfig.NormalizeHexColor(value, _overlayGlowColor);
+            if (string.Equals(_overlayGlowColor, normalized, StringComparison.Ordinal))
+            {
+                if (!string.Equals(_overlayGlowColorInput, normalized, StringComparison.Ordinal))
+                {
+                    _overlayGlowColorInput = normalized;
+                    OnPropertyChanged(nameof(OverlayGlowColorInput));
+                }
+
+                return;
+            }
+
+            _overlayGlowColor = normalized;
+            _overlayGlowColorInput = normalized;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(OverlayGlowColorInput));
+            ScheduleSave();
+        }
+    }
+
+    public string OverlayGlowColorInput
+    {
+        get => _overlayGlowColorInput;
+        set
+        {
+            var raw = value ?? string.Empty;
+            if (string.Equals(_overlayGlowColorInput, raw, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            _overlayGlowColorInput = raw;
+            OnPropertyChanged();
+
+            var candidate = AppConfig.NormalizeHexColor(raw, string.Empty);
+            if (!string.IsNullOrEmpty(candidate) && !string.Equals(_overlayGlowColor, candidate, StringComparison.Ordinal))
+            {
+                _overlayGlowColor = candidate;
+                OnPropertyChanged(nameof(OverlayGlowColor));
+                ScheduleSave();
+            }
+        }
+    }
+
+    public double OverlayGlowIntensity => _overlayGlowIntensity;
+
+    public int OverlayGlowIntensityPercent
+    {
+        get => (int)Math.Round(_overlayGlowIntensity * 100.0);
+        set
+        {
+            int clampedPct = Math.Clamp(value, 0, 100);
+            double next = clampedPct / 100.0;
+            if (Math.Abs(_overlayGlowIntensity - next) < 0.005)
+            {
+                return;
+            }
+
+            _overlayGlowIntensity = next;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(OverlayGlowIntensity));
+            OnPropertyChanged(nameof(OverlayGlowIntensityDisplay));
+            ScheduleSave();
+        }
+    }
+
+    public string OverlayGlowIntensityDisplay => $"{OverlayGlowIntensityPercent}%";
+
+    public string OverlayTitleText
+    {
+        get => _overlayTitleText ?? string.Empty;
+        set
+        {
+            var normalized = AppConfig.NormalizeOptionalText(value, AppConfig.MaxOverlayTitleLength);
+            if (string.Equals(_overlayTitleText, normalized, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            _overlayTitleText = normalized;
+            OnPropertyChanged();
+            ScheduleSave();
+        }
+    }
+
+    public string OverlaySubtitleText
+    {
+        get => _overlaySubtitleText ?? string.Empty;
+        set
+        {
+            var normalized = AppConfig.NormalizeOptionalText(value, AppConfig.MaxOverlaySubtitleLength);
+            if (string.Equals(_overlaySubtitleText, normalized, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            _overlaySubtitleText = normalized;
+            OnPropertyChanged();
+            ScheduleSave();
+        }
+    }
+
+    public bool OverlayShowSubtitle
+    {
+        get => _overlayShowSubtitle;
+        set
+        {
+            if (_overlayShowSubtitle == value)
+            {
+                return;
+            }
+
+            _overlayShowSubtitle = value;
+            OnPropertyChanged();
+            ScheduleSave();
+        }
+    }
+
+    public bool OverlayTextInline
+    {
+        get => _overlayTextInline;
+        set
+        {
+            if (_overlayTextInline == value)
+            {
+                return;
+            }
+
+            _overlayTextInline = value;
+            OnPropertyChanged();
+            ScheduleSave();
+        }
+    }
+
+    public bool OverlayShowVisibilityShadow
+    {
+        get => _overlayShowVisibilityShadow;
+        set
+        {
+            if (_overlayShowVisibilityShadow == value)
+            {
+                return;
+            }
+
+            _overlayShowVisibilityShadow = value;
+            OnPropertyChanged();
+            ScheduleSave();
+        }
+    }
+
+    public bool ShowMeterOverlayOnStartup
+    {
+        get => _showMeterOverlayOnStartup;
+        set
+        {
+            if (_showMeterOverlayOnStartup == value)
+            {
+                return;
+            }
+
+            _showMeterOverlayOnStartup = value;
+            OnPropertyChanged();
+            ScheduleSave();
+        }
+    }
+
+    public bool IsMeterOverlayVisible
+    {
+        get => _isMeterOverlayVisible;
+        set
+        {
+            if (_isMeterOverlayVisible == value)
+            {
+                return;
+            }
+
+            if (value)
+            {
+                MeterOverlayShowRequested?.Invoke(this, false);
+            }
+            else
+            {
+                MeterOverlayHideRequested?.Invoke(this, EventArgs.Empty);
+            }
+        }
+    }
+
+    public bool IsMeterOverlayUnlocked => _isMeterOverlayUnlocked;
+
+    public string EditMeterOverlayButtonLabel =>
+        _isMeterOverlayVisible && _isMeterOverlayUnlocked
+            ? _loc["Settings_MeterOverlayLock"]
+            : _loc["Settings_MeterOverlayEdit"];
+
+    public double? MeterOverlayLeft => _meterOverlayLeft;
+    public double? MeterOverlayTop => _meterOverlayTop;
+    public double MeterOverlayWidth => _meterOverlayWidth;
+    public double MeterOverlayHeight => _meterOverlayHeight;
+    public double MeterOverlayOpacity => _meterOverlayOpacity;
+    public double MeterOverlayBackgroundOpacity => _meterOverlayBackgroundOpacity;
+
+    public int MeterOverlayOpacityPercent
+    {
+        get => (int)Math.Round(_meterOverlayOpacity * 100.0);
+        set
+        {
+            int clampedPct = Math.Clamp(value, 20, 100);
+            double next = clampedPct / 100.0;
+            if (Math.Abs(_meterOverlayOpacity - next) < 0.005)
+            {
+                return;
+            }
+
+            _meterOverlayOpacity = next;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(MeterOverlayOpacity));
+            OnPropertyChanged(nameof(MeterOverlayOpacityDisplay));
+            MeterOverlayAppearanceChanged?.Invoke(this, EventArgs.Empty);
+            ScheduleSave();
+        }
+    }
+
+    public string MeterOverlayOpacityDisplay => $"{MeterOverlayOpacityPercent}%";
+
+    public int MeterOverlayBackgroundOpacityPercent
+    {
+        get => (int)Math.Round(_meterOverlayBackgroundOpacity * 100.0);
+        set
+        {
+            int clampedPct = Math.Clamp(value, 0, 100);
+            double next = clampedPct / 100.0;
+            if (Math.Abs(_meterOverlayBackgroundOpacity - next) < 0.005)
+            {
+                return;
+            }
+
+            _meterOverlayBackgroundOpacity = next;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(MeterOverlayBackgroundOpacity));
+            OnPropertyChanged(nameof(MeterOverlayBackgroundOpacityDisplay));
+            MeterOverlayAppearanceChanged?.Invoke(this, EventArgs.Empty);
+            ScheduleSave();
+        }
+    }
+
+    public string MeterOverlayBackgroundOpacityDisplay => $"{MeterOverlayBackgroundOpacityPercent}%";
+
+    public bool StartMinimizedToTray
+    {
+        get => _startMinimizedToTray;
+        set
+        {
+            if (_startMinimizedToTray == value)
+            {
+                return;
+            }
+
+            _startMinimizedToTray = value;
+            OnPropertyChanged();
             ScheduleSave();
         }
     }
@@ -1069,7 +1407,23 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         OverlayPulseEnabled = defaults.OverlayPulseEnabled;
         KeepOverlayUntilSoundEnds = defaults.KeepOverlayUntilSoundEnds;
         OverlayPosition = defaults.OverlayPosition;
+        OverlayGlowColor = defaults.OverlayGlowColor;
+        OverlayGlowIntensityPercent = (int)Math.Round(defaults.OverlayGlowIntensity * 100.0);
+        OverlayTitleText = string.Empty;
+        OverlaySubtitleText = string.Empty;
+        OverlayShowSubtitle = defaults.OverlayShowSubtitle;
+        OverlayTextInline = defaults.OverlayTextInline;
+        OverlayShowVisibilityShadow = defaults.OverlayShowVisibilityShadow;
+        ShowMeterOverlayOnStartup = defaults.ShowMeterOverlayOnStartup;
+        _meterOverlayLeft = defaults.MeterOverlayLeft;
+        _meterOverlayTop = defaults.MeterOverlayTop;
+        _meterOverlayWidth = defaults.MeterOverlayWidth;
+        _meterOverlayHeight = defaults.MeterOverlayHeight;
+        MeterOverlayOpacityPercent = (int)Math.Round(defaults.MeterOverlayOpacity * 100.0);
+        MeterOverlayBackgroundOpacityPercent = (int)Math.Round(defaults.MeterOverlayBackgroundOpacity * 100.0);
+        MeterOverlayHideRequested?.Invoke(this, EventArgs.Empty);
         MinimizeToTray = defaults.MinimizeToTray;
+        StartMinimizedToTray = defaults.StartMinimizedToTray;
         WindowsNotificationsEnabled = defaults.WindowsNotificationsEnabled;
         ScheduleEnabled = defaults.ScheduleEnabled;
         ScheduleStartTime = defaults.ScheduleStartTime;
@@ -1305,8 +1659,97 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     {
         bool playedSound = _soundAlert.TryPlayAlert(bypassCooldown: true);
         bool holdForSound = _keepOverlayUntilSoundEnds && playedSound;
-        AlertVisualRequested?.Invoke(this, new OverlayAlertEventArgs(_overlayPulseEnabled, _overlayPosition, holdForSound));
+        AlertVisualRequested?.Invoke(this, new OverlayAlertEventArgs(BuildAlertOptions(holdForSound)));
     }
+
+    public void ExecuteToggleMeterOverlay()
+    {
+        if (_isMeterOverlayVisible)
+        {
+            MeterOverlayHideRequested?.Invoke(this, EventArgs.Empty);
+        }
+        else
+        {
+            MeterOverlayShowRequested?.Invoke(this, false);
+        }
+    }
+
+    public void ExecuteEditMeterOverlay()
+    {
+        if (_isMeterOverlayVisible && _isMeterOverlayUnlocked)
+        {
+            MeterOverlayLockRequested?.Invoke(this, EventArgs.Empty);
+        }
+        else
+        {
+            MeterOverlayShowRequested?.Invoke(this, true);
+        }
+    }
+
+    public void SetMeterOverlayState(bool visible, bool unlocked)
+    {
+        bool changedVisible = _isMeterOverlayVisible != visible;
+        bool changedUnlocked = _isMeterOverlayUnlocked != unlocked;
+        if (!changedVisible && !changedUnlocked)
+        {
+            return;
+        }
+
+        _isMeterOverlayVisible = visible;
+        _isMeterOverlayUnlocked = visible && unlocked;
+
+        if (changedVisible)
+        {
+            OnPropertyChanged(nameof(IsMeterOverlayVisible));
+        }
+
+        if (changedUnlocked || changedVisible)
+        {
+            OnPropertyChanged(nameof(IsMeterOverlayUnlocked));
+            OnPropertyChanged(nameof(EditMeterOverlayButtonLabel));
+        }
+
+        StateChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    public void UpdateMeterOverlayBounds(double left, double top, double width, double height)
+    {
+        if (!double.IsFinite(left) || !double.IsFinite(top) || !double.IsFinite(width) || !double.IsFinite(height))
+        {
+            return;
+        }
+
+        double roundedLeft = Math.Round(left, 1);
+        double roundedTop = Math.Round(top, 1);
+        double clampedWidth = Math.Round(Math.Clamp(width, AppConfig.MinMeterOverlayWidth, AppConfig.MaxMeterOverlayWidth), 1);
+        double clampedHeight = Math.Round(Math.Clamp(height, AppConfig.MinMeterOverlayHeight, AppConfig.MaxMeterOverlayHeight), 1);
+
+        if (_meterOverlayLeft == roundedLeft &&
+            _meterOverlayTop == roundedTop &&
+            Math.Abs(_meterOverlayWidth - clampedWidth) < 0.05 &&
+            Math.Abs(_meterOverlayHeight - clampedHeight) < 0.05)
+        {
+            return;
+        }
+
+        _meterOverlayLeft = roundedLeft;
+        _meterOverlayTop = roundedTop;
+        _meterOverlayWidth = clampedWidth;
+        _meterOverlayHeight = clampedHeight;
+        ScheduleSave();
+    }
+
+    private OverlayAlertOptions BuildAlertOptions(bool holdForSound) => new(
+        PulseEnabled: _overlayPulseEnabled,
+        Position: _overlayPosition,
+        HoldUntilSoundEnds: holdForSound,
+        GlowColor: _overlayGlowColor,
+        GlowIntensity: _overlayGlowIntensity,
+        TitleText: _overlayTitleText,
+        SubtitleText: _overlaySubtitleText,
+        ShowSubtitle: _overlayShowSubtitle,
+        TextInline: _overlayTextInline,
+        ShowVisibilityShadow: _overlayShowVisibilityShadow);
 
     public void ExecutePreviewSound()
     {
@@ -1412,6 +1855,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             CustomSoundPath = _customSoundPath,
             CooldownSeconds = _cooldownSeconds,
             MinimizeToTray = _minimizeToTray,
+            StartMinimizedToTray = _startMinimizedToTray,
             WindowsNotificationsEnabled = _windowsNotificationsEnabled,
             ScheduleEnabled = _scheduleEnabled,
             ScheduleStartTime = _scheduleStartTime,
@@ -1420,6 +1864,20 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             OverlayPulseEnabled = _overlayPulseEnabled,
             KeepOverlayUntilSoundEnds = _keepOverlayUntilSoundEnds,
             OverlayPosition = _overlayPosition,
+            OverlayGlowColor = _overlayGlowColor,
+            OverlayGlowIntensity = _overlayGlowIntensity,
+            OverlayTitleText = _overlayTitleText,
+            OverlaySubtitleText = _overlaySubtitleText,
+            OverlayShowSubtitle = _overlayShowSubtitle,
+            OverlayTextInline = _overlayTextInline,
+            OverlayShowVisibilityShadow = _overlayShowVisibilityShadow,
+            ShowMeterOverlayOnStartup = _showMeterOverlayOnStartup,
+            MeterOverlayLeft = _meterOverlayLeft,
+            MeterOverlayTop = _meterOverlayTop,
+            MeterOverlayWidth = _meterOverlayWidth,
+            MeterOverlayHeight = _meterOverlayHeight,
+            MeterOverlayOpacity = _meterOverlayOpacity,
+            MeterOverlayBackgroundOpacity = _meterOverlayBackgroundOpacity,
             Language = _loc.CurrentLanguage
         });
     }
@@ -1437,6 +1895,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _customSoundPath = config.CustomSoundPath;
         _cooldownSeconds = config.CooldownSeconds;
         _minimizeToTray = config.MinimizeToTray;
+        _startMinimizedToTray = config.StartMinimizedToTray;
         _windowsNotificationsEnabled = config.WindowsNotificationsEnabled;
         _scheduleEnabled = config.ScheduleEnabled;
         _scheduleStartTime = config.ScheduleStartTime;
@@ -1445,6 +1904,21 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _overlayPulseEnabled = config.OverlayPulseEnabled;
         _keepOverlayUntilSoundEnds = config.KeepOverlayUntilSoundEnds;
         _overlayPosition = config.OverlayPosition;
+        _overlayGlowColor = config.OverlayGlowColor;
+        _overlayGlowColorInput = config.OverlayGlowColor;
+        _overlayGlowIntensity = config.OverlayGlowIntensity;
+        _overlayTitleText = config.OverlayTitleText;
+        _overlaySubtitleText = config.OverlaySubtitleText;
+        _overlayShowSubtitle = config.OverlayShowSubtitle;
+        _overlayTextInline = config.OverlayTextInline;
+        _overlayShowVisibilityShadow = config.OverlayShowVisibilityShadow;
+        _showMeterOverlayOnStartup = config.ShowMeterOverlayOnStartup;
+        _meterOverlayLeft = config.MeterOverlayLeft;
+        _meterOverlayTop = config.MeterOverlayTop;
+        _meterOverlayWidth = config.MeterOverlayWidth;
+        _meterOverlayHeight = config.MeterOverlayHeight;
+        _meterOverlayOpacity = config.MeterOverlayOpacity;
+        _meterOverlayBackgroundOpacity = config.MeterOverlayBackgroundOpacity;
 
         _audioMonitor.ThresholdDb = _thresholdDb;
         _audioMonitor.SustainDurationMs = _sustainDurationMs;
@@ -1469,12 +1943,14 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             SoundPresetChoices.Add(new LocalizedChoice<AlertSoundPreset>(AlertSoundPreset.Custom, _loc["SoundPreset_Custom"]));
 
             OverlayPositionChoices.Clear();
-            OverlayPositionChoices.Add(new LocalizedChoice<OverlayPosition>(OverlayPosition.TopCenter, _loc["OverlayPos_TopCenter"]));
             OverlayPositionChoices.Add(new LocalizedChoice<OverlayPosition>(OverlayPosition.TopLeft, _loc["OverlayPos_TopLeft"]));
+            OverlayPositionChoices.Add(new LocalizedChoice<OverlayPosition>(OverlayPosition.TopCenter, _loc["OverlayPos_TopCenter"]));
             OverlayPositionChoices.Add(new LocalizedChoice<OverlayPosition>(OverlayPosition.TopRight, _loc["OverlayPos_TopRight"]));
+            OverlayPositionChoices.Add(new LocalizedChoice<OverlayPosition>(OverlayPosition.MiddleLeft, _loc["OverlayPos_MiddleLeft"]));
             OverlayPositionChoices.Add(new LocalizedChoice<OverlayPosition>(OverlayPosition.Center, _loc["OverlayPos_Center"]));
-            OverlayPositionChoices.Add(new LocalizedChoice<OverlayPosition>(OverlayPosition.BottomCenter, _loc["OverlayPos_BottomCenter"]));
+            OverlayPositionChoices.Add(new LocalizedChoice<OverlayPosition>(OverlayPosition.MiddleRight, _loc["OverlayPos_MiddleRight"]));
             OverlayPositionChoices.Add(new LocalizedChoice<OverlayPosition>(OverlayPosition.BottomLeft, _loc["OverlayPos_BottomLeft"]));
+            OverlayPositionChoices.Add(new LocalizedChoice<OverlayPosition>(OverlayPosition.BottomCenter, _loc["OverlayPos_BottomCenter"]));
             OverlayPositionChoices.Add(new LocalizedChoice<OverlayPosition>(OverlayPosition.BottomRight, _loc["OverlayPos_BottomRight"]));
         }
         finally
@@ -1536,14 +2012,13 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         bool playedSound = _soundAlert.TryPlayAlert(bypassCooldown: false);
         if (_overlayEnabled)
         {
-            bool pulse = _overlayPulseEnabled;
-            var pos = _overlayPosition;
             bool holdForSound = _keepOverlayUntilSoundEnds && (playedSound || _soundAlert.IsPlaying);
+            var options = BuildAlertOptions(holdForSound);
             _uiInvoke(() =>
             {
                 if (!_disposed)
                 {
-                    AlertVisualRequested?.Invoke(this, new OverlayAlertEventArgs(pulse, pos, holdForSound));
+                    AlertVisualRequested?.Invoke(this, new OverlayAlertEventArgs(options));
                 }
             });
         }
@@ -1661,6 +2136,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             OnPropertyChanged(nameof(CalibrationLoudDisplay));
             OnPropertyChanged(nameof(CalibrationThresholdDisplay));
             OnPropertyChanged(nameof(CalibrationSustainDisplay));
+            OnPropertyChanged(nameof(SelectedOverlayPositionLabel));
+            OnPropertyChanged(nameof(EditMeterOverlayButtonLabel));
         });
     }
 

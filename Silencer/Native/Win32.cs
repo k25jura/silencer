@@ -200,13 +200,28 @@ public static class Win32
 
     public static void ApplyClickThroughOverlayStyles(IntPtr hWnd)
     {
+        SetOverlayClickThrough(hWnd, clickThrough: true);
+    }
+
+    public static void SetOverlayClickThrough(IntPtr hWnd, bool clickThrough)
+    {
         if (hWnd == IntPtr.Zero)
         {
             return;
         }
 
         long exStyle = GetWindowLongPtr(hWnd, GWL_EXSTYLE);
-        exStyle |= WS_EX_TRANSPARENT | WS_EX_LAYERED | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW;
+        exStyle |= WS_EX_LAYERED | WS_EX_TOOLWINDOW;
+
+        if (clickThrough)
+        {
+            exStyle |= WS_EX_TRANSPARENT | WS_EX_NOACTIVATE;
+        }
+        else
+        {
+            exStyle &= ~(long)(WS_EX_TRANSPARENT | WS_EX_NOACTIVATE);
+        }
+
         SetWindowLongPtr(hWnd, GWL_EXSTYLE, exStyle);
 
         SetWindowPos(

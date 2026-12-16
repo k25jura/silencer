@@ -21,7 +21,9 @@ public partial class App : Application
     private TrayIconService? _trayIcon;
     private MainViewModel? _viewModel;
     private OverlayWindow? _overlayWindow;
+    private MeterOverlayWindow? _meterOverlayWindow;
     private MainWindow? _mainWindow;
+    private bool _hasShownMeterOverlayThisSession;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -64,16 +66,32 @@ public partial class App : Application
             isAppFocusedProvider: () => _mainWindow is { IsVisible: true, IsActive: true });
 
         _overlayWindow = new OverlayWindow(localization);
+        _meterOverlayWindow = new MeterOverlayWindow(_viewModel);
         _mainWindow = new MainWindow(_viewModel);
         MainWindow = _mainWindow;
 
         _viewModel.AlertVisualRequested += (_, args) =>
-            _overlayWindow?.ShowAlert(args.PulseEnabled, args.Position, args.HoldUntilSoundEnds);
+            _overlayWindow?.ShowAlert(args.Options);
         _viewModel.SoundPlaybackFinished += (_, _) => _overlayWindow?.NotifySoundFinished();
         _viewModel.OpenReleasePageRequested += (_, url) => OpenExternalUrl(url);
         _viewModel.StateChanged += (_, _) => SyncTrayState();
+        _viewModel.MeterOverlayShowRequested += (_, forceUnlock) => ShowMeterOverlay(forceUnlock);
+        _viewModel.MeterOverlayHideRequested += (_, _) => HideMeterOverlay();
+        _viewModel.MeterOverlayLockRequested += (_, _) => _meterOverlayWindow?.SetUnlocked(false);
+        _viewModel.MeterOverlayAppearanceChanged += (_, _) => _meterOverlayWindow?.RefreshAppearance();
 
         _overlayWindow.FadeOutStarting += (_, _) => _viewModel?.NotifyOverlayFadingOut();
+
+        _meterOverlayWindow.OpenSettingsRequested += (_, _) =>
+        {
+            _viewModel?.NavigateTo(AppPage.Settings);
+            ShowMainWindowFromTray();
+            _mainWindow?.ScrollToMeterOverlaySection();
+        };
+        _meterOverlayWindow.ClosedByUserRequested += (_, _) =>
+            _viewModel?.SetMeterOverlayState(visible: false, unlocked: false);
+        _meterOverlayWindow.LockStateChanged += (_, isUnlocked) =>
+            _viewModel?.SetMeterOverlayState(visible: _meterOverlayWindow?.IsVisible == true, unlocked: isUnlocked);
 
         _mainWindow.HideToTrayRequested += (_, _) => HideMainWindowToTray();
         _mainWindow.ExitRequested += (_, _) => Shutdown();
@@ -82,9 +100,25 @@ public partial class App : Application
         _trayIcon.ToggleWindowRequested += (_, _) => Dispatcher.Invoke(ToggleMainWindowVisibility);
         _trayIcon.TogglePauseRequested += (_, _) => Dispatcher.Invoke(() => _viewModel?.ExecuteTogglePause());
         _trayIcon.TestAlertRequested += (_, _) => Dispatcher.Invoke(() => _viewModel?.ExecuteTestAlert());
+        _trayIcon.ToggleMeterOverlayRequested += (_, _) => Dispatcher.Invoke(() => _viewModel?.ExecuteToggleMeterOverlay());
+        _trayIcon.EditMeterOverlayRequested += (_, _) => Dispatcher.Invoke(() => ShowMeterOverlay(forceUnlock: true));
         _trayIcon.ExitRequested += (_, _) => Dispatcher.Invoke(Shutdown);
 
-        _mainWindow.Show();
+        bool startHiddenInTray = StartupService.HasStartupArgument(e.Args) && initialConfig.StartMinimizedToTray;
+        if (startHiddenInTray)
+        {
+            _mainWindow.ShowInTaskbar = false;
+        }
+        else
+        {
+            _mainWindow.Show();
+        }
+
+        if (initialConfig.ShowMeterOverlayOnStartup)
+        {
+            ShowMeterOverlay(forceUnlock: false);
+        }
+
         SyncTrayState();
 
         // Quiet background update check shortly after launch
@@ -161,6 +195,31 @@ public partial class App : Application
         SyncTrayState();
     }
 
+    private void ShowMeterOverlay(bool forceUnlock)
+    {
+        if (_meterOverlayWindow is null || _viewModel is null)
+        {
+            return;
+        }
+
+        bool startUnlocked = forceUnlock || !_hasShownMeterOverlayThisSession;
+        _hasShownMeterOverlayThisSession = true;
+
+        _meterOverlayWindow.ShowOverlay(startUnlocked);
+        _viewModel.SetMeterOverlayState(visible: true, unlocked: _meterOverlayWindow.IsUnlocked);
+    }
+
+    private void HideMeterOverlay()
+    {
+        if (_meterOverlayWindow is null || _viewModel is null)
+        {
+            return;
+        }
+
+        _meterOverlayWindow.HideOverlay();
+        _viewModel.SetMeterOverlayState(visible: false, unlocked: false);
+    }
+
     private void SyncTrayState()
     {
         if (_trayIcon is null || _viewModel is null || _mainWindow is null)
@@ -169,7 +228,7 @@ public partial class App : Application
         }
 
         bool isVisible = _mainWindow.IsVisible && _mainWindow.WindowState != WindowState.Minimized;
-        _trayIcon.UpdateState(isVisible, _viewModel.IsPaused, _viewModel.IsAlertActive);
+        _trayIcon.UpdateState(isVisible, _viewModel.IsPaused, _viewModel.IsAlertActive, _viewModel.IsMeterOverlayVisible);
     }
 
     private static void OpenExternalUrl(string url)
@@ -191,6 +250,7 @@ public partial class App : Application
         _activateEvent?.Dispose();
 
         _trayIcon?.Dispose();
+        _meterOverlayWindow?.Shutdown();
         _overlayWindow?.Shutdown();
         _viewModel?.Dispose();
         _soundAlert?.Dispose();

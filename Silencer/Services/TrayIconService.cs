@@ -22,7 +22,9 @@ public sealed class TrayIconService : IWindowsNotificationService, IDisposable
     private const uint CmdToggleWindow = 1001;
     private const uint CmdTogglePause = 1002;
     private const uint CmdTestAlert = 1003;
-    private const uint CmdExit = 1004;
+    private const uint CmdToggleMeterOverlay = 1004;
+    private const uint CmdEditMeterOverlay = 1005;
+    private const uint CmdExit = 1006;
 
     private readonly LocalizationService _loc;
     private readonly WinForms.NotifyIcon _notifyIcon;
@@ -33,11 +35,14 @@ public sealed class TrayIconService : IWindowsNotificationService, IDisposable
     private TrayVisualState _visualState = TrayVisualState.Monitoring;
     private bool _isWindowVisible = true;
     private bool _isPaused;
+    private bool _isMeterOverlayVisible;
     private bool _disposed;
 
     public event EventHandler? ToggleWindowRequested;
     public event EventHandler? TogglePauseRequested;
     public event EventHandler? TestAlertRequested;
+    public event EventHandler? ToggleMeterOverlayRequested;
+    public event EventHandler? EditMeterOverlayRequested;
     public event EventHandler? ExitRequested;
 
     public TrayIconService(LocalizationService localization)
@@ -61,7 +66,7 @@ public sealed class TrayIconService : IWindowsNotificationService, IDisposable
         _loc.LanguageChanged += OnLanguageChanged;
     }
 
-    public void UpdateState(bool isWindowVisible, bool isPaused, bool isAlerting)
+    public void UpdateState(bool isWindowVisible, bool isPaused, bool isAlerting, bool isMeterOverlayVisible = false)
     {
         if (_disposed)
         {
@@ -70,6 +75,7 @@ public sealed class TrayIconService : IWindowsNotificationService, IDisposable
 
         _isWindowVisible = isWindowVisible;
         _isPaused = isPaused;
+        _isMeterOverlayVisible = isMeterOverlayVisible;
 
         var nextVisual = isPaused
             ? TrayVisualState.Paused
@@ -134,6 +140,9 @@ public sealed class TrayIconService : IWindowsNotificationService, IDisposable
             Win32.AppendMenu(hMenu, Win32.MF_STRING, (UIntPtr)CmdTogglePause, _isPaused ? _loc["Tray_Resume"] : _loc["Tray_Pause"]);
             Win32.AppendMenu(hMenu, Win32.MF_STRING, (UIntPtr)CmdTestAlert, _loc["Tray_TestAlert"]);
             Win32.AppendMenu(hMenu, Win32.MF_SEPARATOR, UIntPtr.Zero, null);
+            Win32.AppendMenu(hMenu, Win32.MF_STRING, (UIntPtr)CmdToggleMeterOverlay, _isMeterOverlayVisible ? _loc["Tray_HideMeterOverlay"] : _loc["Tray_ShowMeterOverlay"]);
+            Win32.AppendMenu(hMenu, Win32.MF_STRING, (UIntPtr)CmdEditMeterOverlay, _loc["Tray_EditMeterOverlay"]);
+            Win32.AppendMenu(hMenu, Win32.MF_SEPARATOR, UIntPtr.Zero, null);
             Win32.AppendMenu(hMenu, Win32.MF_STRING, (UIntPtr)CmdExit, _loc["Tray_Exit"]);
 
             Win32.GetCursorPos(out var pt);
@@ -164,6 +173,12 @@ public sealed class TrayIconService : IWindowsNotificationService, IDisposable
                 break;
             case CmdTestAlert:
                 TestAlertRequested?.Invoke(this, EventArgs.Empty);
+                break;
+            case CmdToggleMeterOverlay:
+                ToggleMeterOverlayRequested?.Invoke(this, EventArgs.Empty);
+                break;
+            case CmdEditMeterOverlay:
+                EditMeterOverlayRequested?.Invoke(this, EventArgs.Empty);
                 break;
             case CmdExit:
                 ExitRequested?.Invoke(this, EventArgs.Empty);

@@ -1,0 +1,156 @@
+<UserControl x:Class="Silencer.Controls.PositionPickerControl"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Silencer.Controls"
+             xmlns:models="clr-namespace:Silencer.Models"
+             SnapsToDevicePixels="True">
+    <UserControl.Resources>
+        <Style x:Key="PositionTileButtonStyle" TargetType="Button">
+            <Setter Property="Margin" Value="2.5" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Background" Value="#16161A" />
+            <Setter Property="BorderBrush" Value="#25252B" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Foreground" Value="#52525B" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusVisualStyle}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="TileBorder"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="4"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="TileBorder" Property="Background" Value="#212127" />
+                                <Setter TargetName="TileBorder" Property="BorderBrush" Value="#464652" />
+                                <Setter Property="Foreground" Value="#A1A1AA" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="TileBorder" Property="Background" Value="#2B2B33" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+
+    <StackPanel HorizontalAlignment="Center">
+        <!-- Mini dark monitor bezel frame -->
+        <Border Width="226"
+                Height="126"
+                Background="#0D0D10"
+                BorderBrush="{StaticResource BorderStrokeBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="6">
+            <UniformGrid Rows="3" Columns="3">
+                <!-- Row 0: Top Left, Top Center, Top Right -->
+                <Button x:Name="TileTopLeft"
+                        Style="{StaticResource PositionTileButtonStyle}"
+                        Tag="{x:Static models:OverlayPosition.TopLeft}"
+                        ToolTip="{Binding Loc[OverlayPos_TopLeft]}"
+                        Click="OnTileClicked">
+                    <Border Width="20" Height="6" CornerRadius="3"
+                            HorizontalAlignment="Left" VerticalAlignment="Top" Margin="5,5,0,0"
+                            Background="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                </Button>
+
+                <Button x:Name="TileTopCenter"
+                        Style="{StaticResource PositionTileButtonStyle}"
+                        Tag="{x:Static models:OverlayPosition.TopCenter}"
+                        ToolTip="{Binding Loc[OverlayPos_TopCenter]}"
+                        Click="OnTileClicked">
+                    <Border Width="22" Height="6" CornerRadius="3"
+                            HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,5,0,0"
+                            Background="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                </Button>
+
+                <Button x:Name="TileTopRight"
+                        Style="{StaticResource PositionTileButtonStyle}"
+                        Tag="{x:Static models:OverlayPosition.TopRight}"
+                        ToolTip="{Binding Loc[OverlayPos_TopRight]}"
+                        Click="OnTileClicked">
+                    <Border Width="20" Height="6" CornerRadius="3"
+                            HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,5,5,0"
+                            Background="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                </Button>
+
+                <!-- Row 1: Middle Left, Center, Middle Right -->
+                <Button x:Name="TileMiddleLeft"
+                        Style="{StaticResource PositionTileButtonStyle}"
+                        Tag="{x:Static models:OverlayPosition.MiddleLeft}"
+                        ToolTip="{Binding Loc[OverlayPos_MiddleLeft]}"
+                        Click="OnTileClicked">
+                    <Border Width="20" Height="6" CornerRadius="3"
+                            HorizontalAlignment="Left" VerticalAlignment="Center" Margin="5,0,0,0"
+                            Background="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                </Button>
+
+                <Button x:Name="TileCenter"
+                        Style="{StaticResource PositionTileButtonStyle}"
+                        Tag="{x:Static models:OverlayPosition.Center}"
+                        ToolTip="{Binding Loc[OverlayPos_Center]}"
+                        Click="OnTileClicked">
+                    <Border Width="22" Height="6" CornerRadius="3"
+                            HorizontalAlignment="Center" VerticalAlignment="Center"
+                            Background="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                </Button>
+
+                <Button x:Name="TileMiddleRight"
+                        Style="{StaticResource PositionTileButtonStyle}"
+                        Tag="{x:Static models:OverlayPosition.MiddleRight}"
+                        ToolTip="{Binding Loc[OverlayPos_MiddleRight]}"
+                        Click="OnTileClicked">
+                    <Border Width="20" Height="6" CornerRadius="3"
+                            HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,5,0"
+                            Background="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                </Button>
+
+                <!-- Row 2: Bottom Left, Bottom Center, Bottom Right -->
+                <Button x:Name="TileBottomLeft"
+                        Style="{StaticResource PositionTileButtonStyle}"
+                        Tag="{x:Static models:OverlayPosition.BottomLeft}"
+                        ToolTip="{Binding Loc[OverlayPos_BottomLeft]}"
+                        Click="OnTileClicked">
+                    <Border Width="20" Height="6" CornerRadius="3"
+                            HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="5,0,0,5"
+                            Background="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                </Button>
+
+                <Button x:Name="TileBottomCenter"
+                        Style="{StaticResource PositionTileButtonStyle}"
+                        Tag="{x:Static models:OverlayPosition.BottomCenter}"
+                        ToolTip="{Binding Loc[OverlayPos_BottomCenter]}"
+                        Click="OnTileClicked">
+                    <Border Width="22" Height="6" CornerRadius="3"
+                            HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,5"
+                            Background="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                </Button>
+
+                <Button x:Name="TileBottomRight"
+                        Style="{StaticResource PositionTileButtonStyle}"
+                        Tag="{x:Static models:OverlayPosition.BottomRight}"
+                        ToolTip="{Binding Loc[OverlayPos_BottomRight]}"
+                        Click="OnTileClicked">
+                    <Border Width="20" Height="6" CornerRadius="3"
+                            HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,5,5"
+                            Background="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                </Button>
+            </UniformGrid>
+        </Border>
+
+        <!-- Minimal monitor stand cue -->
+        <Border Width="44"
+                Height="3"
+                Margin="0,4,0,0"
+                CornerRadius="1.5"
+                Background="{StaticResource BorderStrokeBrush}"
+                HorizontalAlignment="Center" />
+    </StackPanel>
+</UserControl>

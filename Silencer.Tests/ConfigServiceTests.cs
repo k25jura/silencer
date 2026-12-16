@@ -45,6 +45,23 @@ public sealed class ConfigServiceTests : IDisposable
         Assert.False(config.KeepOverlayUntilSoundEnds);
         Assert.Null(config.CustomSoundPath);
         Assert.Equal("en", config.Language);
+
+        // v1.1 defaults
+        Assert.True(config.StartMinimizedToTray);
+        Assert.False(config.ShowMeterOverlayOnStartup);
+        Assert.Null(config.MeterOverlayLeft);
+        Assert.Null(config.MeterOverlayTop);
+        Assert.Equal(AppConfig.DefaultMeterOverlayWidth, config.MeterOverlayWidth);
+        Assert.Equal(AppConfig.DefaultMeterOverlayHeight, config.MeterOverlayHeight);
+        Assert.Equal(AppConfig.DefaultMeterOverlayOpacity, config.MeterOverlayOpacity);
+        Assert.Equal(AppConfig.DefaultMeterOverlayBackgroundOpacity, config.MeterOverlayBackgroundOpacity);
+        Assert.Equal(AppConfig.DefaultOverlayGlowColor, config.OverlayGlowColor);
+        Assert.Equal(AppConfig.DefaultOverlayGlowIntensity, config.OverlayGlowIntensity);
+        Assert.Null(config.OverlayTitleText);
+        Assert.Null(config.OverlaySubtitleText);
+        Assert.True(config.OverlayShowSubtitle);
+        Assert.False(config.OverlayTextInline);
+        Assert.True(config.OverlayShowVisibilityShadow);
     }
 
     [Fact]
@@ -66,7 +83,22 @@ public sealed class ConfigServiceTests : IDisposable
             NotificationVolume = 0.45,
             KeepOverlayUntilSoundEnds = true,
             CustomSoundPath = @"C:\Sounds\custom.wav",
-            Language = "uk"
+            Language = "uk",
+            StartMinimizedToTray = false,
+            ShowMeterOverlayOnStartup = true,
+            MeterOverlayLeft = 120.5,
+            MeterOverlayTop = 440.0,
+            MeterOverlayWidth = 340.0,
+            MeterOverlayHeight = 76.0,
+            MeterOverlayOpacity = 0.85,
+            MeterOverlayBackgroundOpacity = 0.65,
+            OverlayGlowColor = "#38bdf8",
+            OverlayGlowIntensity = 0.55,
+            OverlayTitleText = "Lower your voice",
+            OverlaySubtitleText = "Too loud right now",
+            OverlayShowSubtitle = false,
+            OverlayTextInline = true,
+            OverlayShowVisibilityShadow = false
         };
 
         service.Save(original);
@@ -87,6 +119,21 @@ public sealed class ConfigServiceTests : IDisposable
         Assert.True(loaded.KeepOverlayUntilSoundEnds);
         Assert.Equal(@"C:\Sounds\custom.wav", loaded.CustomSoundPath);
         Assert.Equal("uk", loaded.Language);
+        Assert.False(loaded.StartMinimizedToTray);
+        Assert.True(loaded.ShowMeterOverlayOnStartup);
+        Assert.Equal(120.5, loaded.MeterOverlayLeft);
+        Assert.Equal(440.0, loaded.MeterOverlayTop);
+        Assert.Equal(340.0, loaded.MeterOverlayWidth);
+        Assert.Equal(76.0, loaded.MeterOverlayHeight);
+        Assert.Equal(0.85, loaded.MeterOverlayOpacity);
+        Assert.Equal(0.65, loaded.MeterOverlayBackgroundOpacity);
+        Assert.Equal("#38BDF8", loaded.OverlayGlowColor);
+        Assert.Equal(0.55, loaded.OverlayGlowIntensity);
+        Assert.Equal("Lower your voice", loaded.OverlayTitleText);
+        Assert.Equal("Too loud right now", loaded.OverlaySubtitleText);
+        Assert.False(loaded.OverlayShowSubtitle);
+        Assert.True(loaded.OverlayTextInline);
+        Assert.False(loaded.OverlayShowVisibilityShadow);
     }
 
     [Fact]
@@ -144,5 +191,40 @@ public sealed class ConfigServiceTests : IDisposable
         Assert.Equal(-18.0, sanitized.ThresholdDb);
         Assert.Equal(3.0, sanitized.CooldownSeconds);
         Assert.Equal(500, sanitized.SustainDurationMs);
+    }
+
+    [Fact]
+    public void Sanitize_ClampsV11MeterAndAlertFieldsAndNormalizesHexColor()
+    {
+        var config = new AppConfig
+        {
+            OverlayPosition = OverlayPosition.MiddleLeft,
+            MeterOverlayLeft = double.NaN,
+            MeterOverlayTop = double.PositiveInfinity,
+            MeterOverlayWidth = 50.0,
+            MeterOverlayHeight = 999.0,
+            MeterOverlayOpacity = 0.05,
+            MeterOverlayBackgroundOpacity = 2.5,
+            OverlayGlowColor = "not-a-color",
+            OverlayGlowIntensity = -0.4,
+            OverlayTitleText = "   " + new string('A', 120) + "   ",
+            OverlaySubtitleText = "   "
+        };
+
+        var sanitized = config.Sanitize();
+
+        Assert.Equal(OverlayPosition.MiddleLeft, sanitized.OverlayPosition);
+        Assert.Null(sanitized.MeterOverlayLeft);
+        Assert.Null(sanitized.MeterOverlayTop);
+        Assert.Equal(AppConfig.MinMeterOverlayWidth, sanitized.MeterOverlayWidth);
+        Assert.Equal(AppConfig.MaxMeterOverlayHeight, sanitized.MeterOverlayHeight);
+        Assert.Equal(AppConfig.MinMeterOverlayOpacity, sanitized.MeterOverlayOpacity);
+        Assert.Equal(AppConfig.MaxMeterOverlayBackgroundOpacity, sanitized.MeterOverlayBackgroundOpacity);
+        Assert.Equal(AppConfig.DefaultOverlayGlowColor, sanitized.OverlayGlowColor);
+        Assert.Equal(0.0, sanitized.OverlayGlowIntensity);
+        Assert.Equal(AppConfig.MaxOverlayTitleLength, sanitized.OverlayTitleText!.Length);
+        Assert.Null(sanitized.OverlaySubtitleText);
+        Assert.Equal("#38BDF8", AppConfig.NormalizeHexColor("38bdf8"));
+        Assert.Equal(AppConfig.DefaultOverlayGlowColor, AppConfig.NormalizeHexColor("#12345"));
     }
 }

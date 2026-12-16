@@ -56,10 +56,34 @@ public partial class LevelMeterControl : UserControl
         typeof(LevelMeterControl),
         new PropertyMetadata(false, OnVisualPropertyChanged));
 
+    public static readonly DependencyProperty IsInteractiveProperty = DependencyProperty.Register(
+        nameof(IsInteractive),
+        typeof(bool),
+        typeof(LevelMeterControl),
+        new PropertyMetadata(true, OnLayoutOptionChanged));
+
+    public static readonly DependencyProperty ShowThresholdBadgeProperty = DependencyProperty.Register(
+        nameof(ShowThresholdBadge),
+        typeof(bool),
+        typeof(LevelMeterControl),
+        new PropertyMetadata(true, OnLayoutOptionChanged));
+
+    public static readonly DependencyProperty IsCompactResizableProperty = DependencyProperty.Register(
+        nameof(IsCompactResizable),
+        typeof(bool),
+        typeof(LevelMeterControl),
+        new PropertyMetadata(false, OnLayoutOptionChanged));
+
     public LevelMeterControl()
     {
         InitializeComponent();
         SizeChanged += (_, _) =>
+        {
+            ApplyLayoutOptions();
+            RebuildTickLines();
+            UpdateVisuals();
+        };
+        MeterTrackHost.SizeChanged += (_, _) =>
         {
             RebuildTickLines();
             UpdateVisuals();
@@ -97,6 +121,57 @@ public partial class LevelMeterControl : UserControl
         set => SetValue(IsPausedProperty, value);
     }
 
+    public bool IsInteractive
+    {
+        get => (bool)GetValue(IsInteractiveProperty);
+        set => SetValue(IsInteractiveProperty, value);
+    }
+
+    public bool ShowThresholdBadge
+    {
+        get => (bool)GetValue(ShowThresholdBadgeProperty);
+        set => SetValue(ShowThresholdBadgeProperty, value);
+    }
+
+    public bool IsCompactResizable
+    {
+        get => (bool)GetValue(IsCompactResizableProperty);
+        set => SetValue(IsCompactResizableProperty, value);
+    }
+
+    private static void OnLayoutOptionChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is LevelMeterControl meter)
+        {
+            meter.ApplyLayoutOptions();
+            meter.RebuildTickLines();
+            meter.UpdateVisuals();
+        }
+    }
+
+    private void ApplyLayoutOptions()
+    {
+        BadgeRow.Height = ShowThresholdBadge ? new GridLength(24) : new GridLength(0);
+        BadgeCanvas.Visibility = ShowThresholdBadge ? Visibility.Visible : Visibility.Collapsed;
+
+        MeterTrackHost.Cursor = IsInteractive ? Cursors.Hand : null;
+        ThresholdPicker.Cursor = IsInteractive ? Cursors.SizeWE : null;
+
+        if (IsCompactResizable)
+        {
+            TrackRow.Height = new GridLength(1, GridUnitType.Star);
+            bool showLabels = ActualHeight <= 0 || ActualHeight >= 42.0;
+            ScaleLabelsRow.Height = showLabels ? new GridLength(18) : new GridLength(0);
+            ScaleLabelsCanvas.Visibility = showLabels ? Visibility.Visible : Visibility.Collapsed;
+        }
+        else
+        {
+            TrackRow.Height = new GridLength(28);
+            ScaleLabelsRow.Height = new GridLength(18);
+            ScaleLabelsCanvas.Visibility = Visibility.Visible;
+        }
+    }
+
     private static void OnVisualPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is LevelMeterControl meter)
@@ -110,10 +185,19 @@ public partial class LevelMeterControl : UserControl
         TicksCanvas.Children.Clear();
         ScaleLabelsCanvas.Children.Clear();
         double width = MeterTrackHost.ActualWidth;
+        double trackAreaHeight = MeterTrackHost.ActualHeight > 0 ? MeterTrackHost.ActualHeight : 28.0;
         if (width <= 6)
         {
             return;
         }
+
+        double barHeight = IsCompactResizable
+            ? Math.Clamp(trackAreaHeight * 0.46, 8.0, 26.0)
+            : 12.0;
+        double tickHeight = IsCompactResizable
+            ? Math.Clamp(barHeight + 8.0, 14.0, Math.Max(14.0, trackAreaHeight - 2.0))
+            : 20.0;
+        double tickTop = Math.Max(0.0, (trackAreaHeight - tickHeight) / 2.0);
 
         string[] labels = ["-60", "-45", "-30", "-15", "0"];
         int intervals = labels.Length - 1;
@@ -123,13 +207,13 @@ public partial class LevelMeterControl : UserControl
             var tick = new Rectangle
             {
                 Width = 1.5,
-                Height = 20,
+                Height = tickHeight,
                 Fill = TickLineBrush,
                 RadiusX = 0.75,
                 RadiusY = 0.75
             };
             Canvas.SetLeft(tick, x - 0.75);
-            Canvas.SetTop(tick, 4);
+            Canvas.SetTop(tick, tickTop);
             TicksCanvas.Children.Add(tick);
 
             var tb = new TextBlock
@@ -157,10 +241,26 @@ public partial class LevelMeterControl : UserControl
     private void UpdateVisuals()
     {
         double width = MeterTrackHost.ActualWidth;
+        double trackAreaHeight = MeterTrackHost.ActualHeight > 0 ? MeterTrackHost.ActualHeight : 28.0;
         if (width <= 2)
         {
             return;
         }
+
+        double barHeight = IsCompactResizable
+            ? Math.Clamp(trackAreaHeight * 0.46, 8.0, 26.0)
+            : 12.0;
+        double barRadius = barHeight / 2.0;
+        TrackBorder.Height = barHeight;
+        TrackBorder.CornerRadius = new CornerRadius(barRadius);
+        LevelFillBar.CornerRadius = new CornerRadius(barRadius);
+
+        double pickerHeight = IsCompactResizable
+            ? Math.Clamp(barHeight + 14.0, 20.0, Math.Max(20.0, trackAreaHeight))
+            : 26.0;
+        ThresholdPicker.Height = pickerHeight;
+        ThresholdLine.Height = Math.Max(10.0, pickerHeight - 6.0);
+        Canvas.SetTop(ThresholdPicker, Math.Max(0.0, (trackAreaHeight - pickerHeight) / 2.0));
 
         double levelNorm = NormalizeDb(LevelDb);
         double thresholdNorm = NormalizeDb(ThresholdDb);
@@ -199,12 +299,22 @@ public partial class LevelMeterControl : UserControl
 
     private void OnPickerMouseEnter(object sender, MouseEventArgs e)
     {
+        if (!IsInteractive || !ShowThresholdBadge)
+        {
+            return;
+        }
+
         _isPickerHovered = true;
         UpdateBadgeVisibility();
     }
 
     private void OnPickerMouseLeave(object sender, MouseEventArgs e)
     {
+        if (!IsInteractive || !ShowThresholdBadge)
+        {
+            return;
+        }
+
         _isPickerHovered = false;
         UpdateBadgeVisibility();
     }
@@ -223,6 +333,11 @@ public partial class LevelMeterControl : UserControl
 
     private void OnMeterMouseDown(object sender, MouseButtonEventArgs e)
     {
+        if (!IsInteractive)
+        {
+            return;
+        }
+
         _isDraggingThreshold = true;
         MeterTrackHost.CaptureMouse();
         UpdateThresholdFromPoint(e.GetPosition(MeterTrackHost).X);

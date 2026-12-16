@@ -328,6 +328,24 @@
                             </Viewbox>
                         </Button>
 
+                        <!-- Quick Test Alert button pinned in the Settings header bar -->
+                        <Button Style="{StaticResource SecondaryButtonStyle}"
+                                Command="{Binding TestAlertCommand}"
+                                Visibility="{Binding IsSettingsPage, Converter={StaticResource BoolToVis}}"
+                                Padding="10,4"
+                                Height="28"
+                                FontSize="11.5"
+                                Margin="0,0,8,0">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="&#xEA8F;"
+                                           FontFamily="{StaticResource FluentIconFont}"
+                                           FontSize="11.5"
+                                           VerticalAlignment="Center"
+                                           Margin="0,0,6,0" />
+                                <TextBlock Text="{Binding Loc[Action_TestAlert]}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+
                         <Button Style="{StaticResource HeaderIconButtonStyle}"
                                 Click="OnMinimizeClicked"
                                 ToolTip="{Binding Loc[Header_Minimize]}">
@@ -446,20 +464,50 @@
                             </Button.Template>
                         </Button>
 
-                        <Button Style="{StaticResource SecondaryButtonStyle}"
-                                HorizontalAlignment="Right"
-                                Padding="12,6"
-                                FontSize="12"
-                                Command="{Binding OpenCalibrationCommand}">
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <TextBlock Text="&#xE9E9;"
-                                           FontFamily="{StaticResource FluentIconFont}"
-                                           FontSize="12"
-                                           VerticalAlignment="Center"
-                                           Margin="0,0,7,0" />
-                                <TextBlock Text="{Binding Loc[Action_Calibrate]}" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button Padding="12,6"
+                                    FontSize="12"
+                                    Margin="0,0,8,0"
+                                    Command="{Binding ToggleMeterOverlayCommand}"
+                                    ToolTip="{Binding Loc[Action_OverlayTooltip]}">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource SecondaryButtonStyle}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsMeterOverlayVisible}" Value="True">
+                                                <Setter Property="Background" Value="{StaticResource ControlHoverBrush}" />
+                                                <Setter Property="BorderBrush" Value="{StaticResource AccentWhiteBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Viewbox Width="13" Height="13" VerticalAlignment="Center" Margin="0,0,7,0">
+                                        <Canvas Width="16" Height="16">
+                                            <Rectangle Canvas.Left="1.5" Canvas.Top="2.5" Width="13" Height="11" RadiusX="2" RadiusY="2"
+                                                       Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                       StrokeThickness="1.35" />
+                                            <Rectangle Canvas.Left="4" Canvas.Top="9" Width="8" Height="2.4" RadiusX="1.2" RadiusY="1.2"
+                                                       Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                                        </Canvas>
+                                    </Viewbox>
+                                    <TextBlock Text="{Binding Loc[Action_Overlay]}" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+
+                            <Button Style="{StaticResource SecondaryButtonStyle}"
+                                    Padding="12,6"
+                                    FontSize="12"
+                                    Command="{Binding OpenCalibrationCommand}">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="&#xE9E9;"
+                                               FontFamily="{StaticResource FluentIconFont}"
+                                               FontSize="12"
+                                               VerticalAlignment="Center"
+                                               Margin="0,0,7,0" />
+                                    <TextBlock Text="{Binding Loc[Action_Calibrate]}" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
                     </Grid>
 
                     <!-- Collapsible Live Volume Graph (collapsed by default) -->
@@ -753,6 +801,79 @@
 
                         <Border Height="1" Background="{StaticResource BorderHairlineBrush}" Margin="0,24,0,22" />
 
+                        <!-- Section: Loudness overlay -->
+                        <TextBlock x:Name="MeterOverlaySectionHeader" Text="{Binding Loc[Section_MeterOverlay]}" Style="{StaticResource PageSectionHeaderStyle}" />
+
+                        <Grid Margin="0,0,0,18">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
+                                <TextBlock Text="{Binding Loc[Settings_MeterOverlayVisible]}" Style="{StaticResource OptionTitleStyle}" />
+                                <TextBlock Text="{Binding Loc[Settings_MeterOverlayVisibleHint]}" Style="{StaticResource OptionDescriptionStyle}" />
+                            </StackPanel>
+                            <CheckBox Grid.Column="1"
+                                      Style="{StaticResource MonochromeToggleStyle}"
+                                      VerticalAlignment="Center"
+                                      IsChecked="{Binding IsMeterOverlayVisible, Mode=TwoWay}" />
+                        </Grid>
+
+                        <Grid Margin="0,0,0,18">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
+                                <TextBlock Text="{Binding Loc[Settings_MeterOverlayStartup]}" Style="{StaticResource OptionTitleStyle}" />
+                                <TextBlock Text="{Binding Loc[Settings_MeterOverlayStartupHint]}" Style="{StaticResource OptionDescriptionStyle}" />
+                            </StackPanel>
+                            <CheckBox Grid.Column="1"
+                                      Style="{StaticResource MonochromeToggleStyle}"
+                                      VerticalAlignment="Center"
+                                      IsChecked="{Binding ShowMeterOverlayOnStartup, Mode=TwoWay}" />
+                        </Grid>
+
+                        <Grid Margin="0,0,0,22">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
+                                <TextBlock Text="{Binding Loc[Settings_MeterOverlayPosition]}" Style="{StaticResource OptionTitleStyle}" />
+                                <TextBlock Text="{Binding Loc[Settings_MeterOverlayPositionHint]}" Style="{StaticResource OptionDescriptionStyle}" />
+                            </StackPanel>
+                            <Button Grid.Column="1"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    Padding="12,8"
+                                    FontSize="12"
+                                    VerticalAlignment="Center"
+                                    Command="{Binding EditMeterOverlayCommand}">
+                                <TextBlock Text="{Binding EditMeterOverlayButtonLabel}" VerticalAlignment="Center" />
+                            </Button>
+                        </Grid>
+
+                        <controls:SettingSliderControl Margin="0,0,0,20"
+                                                       Title="{Binding Loc[Settings_MeterOverlayOpacity]}"
+                                                       Description="{Binding Loc[Settings_MeterOverlayOpacityHint]}"
+                                                       ValueDisplay="{Binding MeterOverlayOpacityDisplay}"
+                                                       Minimum="20"
+                                                       Maximum="100"
+                                                       TickFrequency="1"
+                                                       TickLabels="20%,40%,60%,80%,100%"
+                                                       Value="{Binding MeterOverlayOpacityPercent, Mode=TwoWay}" />
+
+                        <controls:SettingSliderControl Title="{Binding Loc[Settings_MeterOverlayBgOpacity]}"
+                                                       Description="{Binding Loc[Settings_MeterOverlayBgOpacityHint]}"
+                                                       ValueDisplay="{Binding MeterOverlayBackgroundOpacityDisplay}"
+                                                       Minimum="0"
+                                                       Maximum="100"
+                                                       TickFrequency="1"
+                                                       TickLabels="0%,25%,50%,75%,100%"
+                                                       Value="{Binding MeterOverlayBackgroundOpacityPercent, Mode=TwoWay}" />
+
+                        <Border Height="1" Background="{StaticResource BorderHairlineBrush}" Margin="0,24,0,22" />
+
                         <!-- Section: Alert -->
                         <TextBlock Text="{Binding Loc[Section_Alert]}" Style="{StaticResource PageSectionHeaderStyle}" />
 
@@ -798,22 +919,243 @@
                                           IsChecked="{Binding OverlayPulseEnabled, Mode=TwoWay}" />
                             </Grid>
 
-                            <!-- Alert position customization -->
+                            <!-- Visual 9-tile alert position picker -->
+                            <StackPanel Margin="0,0,0,22">
+                                <Grid Margin="0,0,0,12">
+                                    <TextBlock Text="{Binding Loc[Settings_OverlayPosition]}"
+                                               Style="{StaticResource OptionTitleStyle}"
+                                               VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding SelectedOverlayPositionLabel}"
+                                               HorizontalAlignment="Right"
+                                               Foreground="{StaticResource TextSecondaryBrush}"
+                                               FontSize="12"
+                                               FontWeight="SemiBold"
+                                               VerticalAlignment="Center" />
+                                </Grid>
+                                <controls:PositionPickerControl SelectedPosition="{Binding OverlayPosition, Mode=TwoWay}" />
+                            </StackPanel>
+
+                            <!-- Alert glow color presets + hex input -->
+                            <StackPanel Margin="0,0,0,20">
+                                <TextBlock Text="{Binding Loc[Settings_OverlayGlowColor]}" Style="{StaticResource OptionTitleStyle}" />
+                                <TextBlock Text="{Binding Loc[Settings_OverlayGlowColorHint]}" Style="{StaticResource OptionDescriptionStyle}" Margin="0,3,0,12" />
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <StackPanel.Resources>
+                                            <Style x:Key="GlowSwatchButtonStyle" TargetType="Button">
+                                                <Setter Property="Width" Value="26" />
+                                                <Setter Property="Height" Value="26" />
+                                                <Setter Property="Margin" Value="0,0,8,0" />
+                                                <Setter Property="Cursor" Value="Hand" />
+                                                <Setter Property="BorderBrush" Value="Transparent" />
+                                                <Setter Property="BorderThickness" Value="2" />
+                                                <Setter Property="FocusVisualStyle" Value="{StaticResource FocusVisualStyle}" />
+                                                <Setter Property="Template">
+                                                    <Setter.Value>
+                                                        <ControlTemplate TargetType="Button">
+                                                            <Border x:Name="OuterRing"
+                                                                    Width="26"
+                                                                    Height="26"
+                                                                    CornerRadius="13"
+                                                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                                                    Padding="2"
+                                                                    SnapsToDevicePixels="True">
+                                                                <Border Background="{TemplateBinding Background}"
+                                                                        CornerRadius="10"
+                                                                        BorderBrush="#33FFFFFF"
+                                                                        BorderThickness="1" />
+                                                            </Border>
+                                                            <ControlTemplate.Triggers>
+                                                                <Trigger Property="IsMouseOver" Value="True">
+                                                                    <Setter TargetName="OuterRing" Property="Opacity" Value="0.88" />
+                                                                </Trigger>
+                                                            </ControlTemplate.Triggers>
+                                                        </ControlTemplate>
+                                                    </Setter.Value>
+                                                </Setter>
+                                            </Style>
+                                        </StackPanel.Resources>
+
+                                        <Button Background="#E5484D" Command="{Binding SelectGlowColorPresetCommand}" CommandParameter="#E5484D" ToolTip="#E5484D">
+                                            <Button.Style>
+                                                <Style TargetType="Button" BasedOn="{StaticResource GlowSwatchButtonStyle}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding OverlayGlowColor}" Value="#E5484D">
+                                                            <Setter Property="BorderBrush" Value="{StaticResource AccentWhiteBrush}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Button.Style>
+                                        </Button>
+
+                                        <Button Background="#F59E0B" Command="{Binding SelectGlowColorPresetCommand}" CommandParameter="#F59E0B" ToolTip="#F59E0B">
+                                            <Button.Style>
+                                                <Style TargetType="Button" BasedOn="{StaticResource GlowSwatchButtonStyle}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding OverlayGlowColor}" Value="#F59E0B">
+                                                            <Setter Property="BorderBrush" Value="{StaticResource AccentWhiteBrush}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Button.Style>
+                                        </Button>
+
+                                        <Button Background="#38BDF8" Command="{Binding SelectGlowColorPresetCommand}" CommandParameter="#38BDF8" ToolTip="#38BDF8">
+                                            <Button.Style>
+                                                <Style TargetType="Button" BasedOn="{StaticResource GlowSwatchButtonStyle}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding OverlayGlowColor}" Value="#38BDF8">
+                                                            <Setter Property="BorderBrush" Value="{StaticResource AccentWhiteBrush}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Button.Style>
+                                        </Button>
+
+                                        <Button Background="#A855F7" Command="{Binding SelectGlowColorPresetCommand}" CommandParameter="#A855F7" ToolTip="#A855F7">
+                                            <Button.Style>
+                                                <Style TargetType="Button" BasedOn="{StaticResource GlowSwatchButtonStyle}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding OverlayGlowColor}" Value="#A855F7">
+                                                            <Setter Property="BorderBrush" Value="{StaticResource AccentWhiteBrush}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Button.Style>
+                                        </Button>
+
+                                        <Button Background="#22C55E" Command="{Binding SelectGlowColorPresetCommand}" CommandParameter="#22C55E" ToolTip="#22C55E">
+                                            <Button.Style>
+                                                <Style TargetType="Button" BasedOn="{StaticResource GlowSwatchButtonStyle}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding OverlayGlowColor}" Value="#22C55E">
+                                                            <Setter Property="BorderBrush" Value="{StaticResource AccentWhiteBrush}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Button.Style>
+                                        </Button>
+
+                                        <Button Background="#EDEDED" Command="{Binding SelectGlowColorPresetCommand}" CommandParameter="#EDEDED" ToolTip="#EDEDED" Margin="0">
+                                            <Button.Style>
+                                                <Style TargetType="Button" BasedOn="{StaticResource GlowSwatchButtonStyle}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding OverlayGlowColor}" Value="#EDEDED">
+                                                            <Setter Property="BorderBrush" Value="{StaticResource AccentWhiteBrush}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Button.Style>
+                                        </Button>
+                                    </StackPanel>
+
+                                    <!-- Custom #RRGGBB hex input with live color dot -->
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Border Width="14"
+                                                Height="14"
+                                                CornerRadius="7"
+                                                Background="{Binding OverlayGlowColor}"
+                                                BorderBrush="#44FFFFFF"
+                                                BorderThickness="1"
+                                                VerticalAlignment="Center"
+                                                Margin="0,0,8,0" />
+                                        <TextBox Style="{StaticResource MonochromeTextBoxStyle}"
+                                                 Width="94"
+                                                 Height="32"
+                                                 MaxLength="7"
+                                                 Tag="#E5484D"
+                                                 Text="{Binding OverlayGlowColorInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                    </StackPanel>
+                                </Grid>
+                            </StackPanel>
+
+                            <!-- Alert glow intensity slider -->
+                            <controls:SettingSliderControl Margin="0,0,0,22"
+                                                           Title="{Binding Loc[Settings_OverlayGlowIntensity]}"
+                                                           Description="{Binding Loc[Settings_OverlayGlowIntensityHint]}"
+                                                           ValueDisplay="{Binding OverlayGlowIntensityDisplay}"
+                                                           Minimum="0"
+                                                           Maximum="100"
+                                                           TickFrequency="1"
+                                                           TickLabels="0%,25%,50%,75%,100%"
+                                                           Value="{Binding OverlayGlowIntensityPercent, Mode=TwoWay}" />
+
+                            <!-- Custom alert text inputs + layout & shadow toggles -->
+                            <StackPanel Margin="0,0,0,16">
+                                <TextBlock Text="{Binding Loc[Settings_OverlayTitleText]}" Style="{StaticResource OptionTitleStyle}" Margin="0,0,0,8" />
+                                <TextBox Style="{StaticResource MonochromeTextBoxStyle}"
+                                         MaxLength="80"
+                                         Tag="{Binding Loc[Settings_OverlayTitlePlaceholder]}"
+                                         Text="{Binding OverlayTitleText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            </StackPanel>
+
+                            <Grid Margin="0,0,0,14">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
+                                    <TextBlock Text="{Binding Loc[Settings_OverlayShowSubtitle]}" Style="{StaticResource OptionTitleStyle}" />
+                                    <TextBlock Text="{Binding Loc[Settings_OverlayShowSubtitleHint]}" Style="{StaticResource OptionDescriptionStyle}" />
+                                </StackPanel>
+                                <CheckBox Grid.Column="1"
+                                          Style="{StaticResource MonochromeToggleStyle}"
+                                          VerticalAlignment="Center"
+                                          IsChecked="{Binding OverlayShowSubtitle, Mode=TwoWay}" />
+                            </Grid>
+
+                            <StackPanel Margin="0,0,0,18" IsEnabled="{Binding OverlayShowSubtitle}">
+                                <StackPanel.Style>
+                                    <Style TargetType="StackPanel">
+                                        <Setter Property="Opacity" Value="1.0" />
+                                        <Style.Triggers>
+                                            <Trigger Property="IsEnabled" Value="False">
+                                                <Setter Property="Opacity" Value="0.45" />
+                                            </Trigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </StackPanel.Style>
+                                <TextBlock Text="{Binding Loc[Settings_OverlaySubtitleText]}" Style="{StaticResource OptionTitleStyle}" Margin="0,0,0,8" />
+                                <TextBox Style="{StaticResource MonochromeTextBoxStyle}"
+                                         MaxLength="120"
+                                         Tag="{Binding Loc[Settings_OverlaySubtitlePlaceholder]}"
+                                         Text="{Binding OverlaySubtitleText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            </StackPanel>
+
                             <Grid Margin="0,0,0,18">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="170" />
+                                    <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0"
-                                           Text="{Binding Loc[Settings_OverlayPosition]}"
-                                           Style="{StaticResource OptionTitleStyle}"
-                                           VerticalAlignment="Center" />
-                                <ComboBox Grid.Column="1"
-                                          Style="{StaticResource MonochromeComboBoxStyle}"
-                                          ItemsSource="{Binding OverlayPositionChoices}"
-                                          SelectedValuePath="Value"
-                                          SelectedValue="{Binding OverlayPosition, Mode=TwoWay}"
-                                          DisplayMemberPath="Label" />
+                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
+                                    <TextBlock Text="{Binding Loc[Settings_OverlayTextInline]}" Style="{StaticResource OptionTitleStyle}" />
+                                    <TextBlock Text="{Binding Loc[Settings_OverlayTextInlineHint]}" Style="{StaticResource OptionDescriptionStyle}" />
+                                </StackPanel>
+                                <CheckBox Grid.Column="1"
+                                          Style="{StaticResource MonochromeToggleStyle}"
+                                          VerticalAlignment="Center"
+                                          IsChecked="{Binding OverlayTextInline, Mode=TwoWay}" />
+                            </Grid>
+
+                            <Grid Margin="0,0,0,18">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
+                                    <TextBlock Text="{Binding Loc[Settings_OverlayVisibilityShadow]}" Style="{StaticResource OptionTitleStyle}" />
+                                    <TextBlock Text="{Binding Loc[Settings_OverlayVisibilityShadowHint]}" Style="{StaticResource OptionDescriptionStyle}" />
+                                </StackPanel>
+                                <CheckBox Grid.Column="1"
+                                          Style="{StaticResource MonochromeToggleStyle}"
+                                          VerticalAlignment="Center"
+                                          IsChecked="{Binding OverlayShowVisibilityShadow, Mode=TwoWay}" />
                             </Grid>
 
                             <Grid Margin="0,0,0,22">
@@ -1024,6 +1366,21 @@
                                       Style="{StaticResource MonochromeToggleStyle}"
                                       VerticalAlignment="Center"
                                       IsChecked="{Binding StartWithWindows, Mode=TwoWay}" />
+                        </Grid>
+
+                        <Grid Margin="0,0,0,18">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
+                                <TextBlock Text="{Binding Loc[Settings_StartMinimizedToTray]}" Style="{StaticResource OptionTitleStyle}" />
+                                <TextBlock Text="{Binding Loc[Settings_StartMinimizedToTrayHint]}" Style="{StaticResource OptionDescriptionStyle}" />
+                            </StackPanel>
+                            <CheckBox Grid.Column="1"
+                                      Style="{StaticResource MonochromeToggleStyle}"
+                                      VerticalAlignment="Center"
+                                      IsChecked="{Binding StartMinimizedToTray, Mode=TwoWay}" />
                         </Grid>
 
                         <Grid Margin="0,0,0,18">

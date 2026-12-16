@@ -42,7 +42,7 @@ public sealed class StartupServiceTests
 
         service.SetEnabled(true);
 
-        Assert.Equal("\"C:\\Program Files\\Silencer\\Silencer.exe\"", store.GetRunValue("Silencer"));
+        Assert.Equal("\"C:\\Program Files\\Silencer\\Silencer.exe\" --startup", store.GetRunValue("Silencer"));
         Assert.True(service.IsEnabled());
     }
 
@@ -85,7 +85,7 @@ public sealed class StartupServiceTests
         var service = new StartupService(store, () => @"C:\New\v1.1\Silencer.exe");
         service.SyncExecutablePathIfEnabled();
 
-        Assert.Equal("\"C:\\New\\v1.1\\Silencer.exe\"", store.GetRunValue("Silencer"));
+        Assert.Equal("\"C:\\New\\v1.1\\Silencer.exe\" --startup", store.GetRunValue("Silencer"));
         Assert.Null(store.GetRunValue("SilencerLegacy"));
         Assert.Equal("\"C:\\Discord\\Update.exe\"", store.GetRunValue("Discord"));
     }
@@ -102,5 +102,27 @@ public sealed class StartupServiceTests
 
         Assert.False(service.IsEnabled());
         Assert.Equal("\"C:\\Old\\Silencer.exe\"", store.GetRunValue("Silencer"));
+    }
+
+    [Fact]
+    public void HasStartupArgument_MatchesCaseInsensitiveStartupFlag()
+    {
+        Assert.True(StartupService.HasStartupArgument(["--startup"]));
+        Assert.True(StartupService.HasStartupArgument(["--foo", "--STARTUP"]));
+        Assert.False(StartupService.HasStartupArgument([]));
+        Assert.False(StartupService.HasStartupArgument(null));
+    }
+
+    [Fact]
+    public void SyncExecutablePathIfEnabled_RecognizesLegacyDuplicateWithArguments()
+    {
+        var store = new InMemoryStartupStore();
+        store.RunValues["SilencerLegacy"] = "\"C:\\Older\\Silencer.exe\" --startup";
+
+        var service = new StartupService(store, () => @"C:\New\v1.1\Silencer.exe");
+        service.SyncExecutablePathIfEnabled();
+
+        Assert.Equal("\"C:\\New\\v1.1\\Silencer.exe\" --startup", store.GetRunValue("Silencer"));
+        Assert.Null(store.GetRunValue("SilencerLegacy"));
     }
 }

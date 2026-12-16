@@ -523,4 +523,101 @@ public sealed class MainViewModelTests : IDisposable
         vm.TogglePauseCommand.Execute(null);
         Assert.Single(notifications.Sent);
     }
+
+    [Fact]
+    public void AlertCustomizationAndMeterOverlayCommands_EmitOptionsAndPersist()
+    {
+        var configService = new ConfigService(_configPath);
+        var monitor = new FakeAudioMonitor();
+        using var sound = new SoundAlertService(() => TimeSpan.Zero, new CountingSoundBackend());
+        var loc = new LocalizationService("en");
+
+        using var vm = new MainViewModel(monitor, sound, configService, loc, a => a(), new FakeStartupService());
+
+        OverlayAlertOptions? captured = null;
+        vm.AlertVisualRequested += (_, e) => captured = e.Options;
+
+        vm.OverlayPosition = OverlayPosition.MiddleLeft;
+        vm.OverlayGlowColorInput = "#38bdf8";
+        vm.OverlayGlowIntensityPercent = 65;
+        vm.OverlayTitleText = "Chill";
+        vm.OverlaySubtitleText = "Too loud";
+        vm.OverlayShowSubtitle = false;
+        vm.OverlayTextInline = true;
+        vm.OverlayShowVisibilityShadow = false;
+        vm.TestAlertCommand.Execute(null);
+
+        Assert.NotNull(captured);
+        Assert.Equal(OverlayPosition.MiddleLeft, captured!.Position);
+        Assert.Equal("#38BDF8", captured.GlowColor);
+        Assert.Equal(0.65, captured.GlowIntensity);
+        Assert.Equal("Chill", captured.TitleText);
+        Assert.Equal("Too loud", captured.SubtitleText);
+        Assert.False(captured.ShowSubtitle);
+        Assert.True(captured.TextInline);
+        Assert.False(captured.ShowVisibilityShadow);
+
+        // Meter overlay toggle / edit / bounds persistence
+        var showRequests = new List<bool>();
+        int hideRequests = 0;
+        int lockRequests = 0;
+        vm.MeterOverlayShowRequested += (_, forceUnlock) =>
+        {
+            showRequests.Add(forceUnlock);
+            vm.SetMeterOverlayState(visible: true, unlocked: forceUnlock);
+        };
+        vm.MeterOverlayHideRequested += (_, _) =>
+        {
+            hideRequests++;
+            vm.SetMeterOverlayState(visible: false, unlocked: false);
+        };
+        vm.MeterOverlayLockRequested += (_, _) =>
+        {
+            lockRequests++;
+            vm.SetMeterOverlayState(visible: true, unlocked: false);
+        };
+
+        vm.ToggleMeterOverlayCommand.Execute(null);
+        Assert.Equal([false], showRequests);
+        Assert.True(vm.IsMeterOverlayVisible);
+
+        vm.EditMeterOverlayCommand.Execute(null);
+        Assert.Equal([false, true], showRequests);
+        Assert.True(vm.IsMeterOverlayUnlocked);
+
+        vm.EditMeterOverlayCommand.Execute(null);
+        Assert.Equal(1, lockRequests);
+        Assert.False(vm.IsMeterOverlayUnlocked);
+
+        vm.UpdateMeterOverlayBounds(150.0, 220.0, 360.0, 74.0);
+        vm.MeterOverlayOpacityPercent = 80;
+        vm.MeterOverlayBackgroundOpacityPercent = 45;
+        vm.ShowMeterOverlayOnStartup = true;
+        vm.StartMinimizedToTray = false;
+        vm.SaveConfigNow();
+
+        var persisted = configService.Load();
+        Assert.Equal(150.0, persisted.MeterOverlayLeft);
+        Assert.Equal(220.0, persisted.MeterOverlayTop);
+        Assert.Equal(360.0, persisted.MeterOverlayWidth);
+        Assert.Equal(74.0, persisted.MeterOverlayHeight);
+        Assert.Equal(0.8, persisted.MeterOverlayOpacity);
+        Assert.Equal(0.45, persisted.MeterOverlayBackgroundOpacity);
+        Assert.True(persisted.ShowMeterOverlayOnStartup);
+        Assert.False(persisted.StartMinimizedToTray);
+
+        // Reset restores v1.1 fields too
+        vm.ResetToDefaultsNow();
+        Assert.Equal(1, hideRequests);
+        Assert.Equal(AppConfig.DefaultOverlayGlowColor, vm.OverlayGlowColor);
+        Assert.Equal(100, vm.OverlayGlowIntensityPercent);
+        Assert.Equal(string.Empty, vm.OverlayTitleText);
+        Assert.True(vm.OverlayShowSubtitle);
+        Assert.False(vm.OverlayTextInline);
+        Assert.True(vm.OverlayShowVisibilityShadow);
+        Assert.False(vm.ShowMeterOverlayOnStartup);
+        Assert.Equal(100, vm.MeterOverlayOpacityPercent);
+        Assert.Equal(0, vm.MeterOverlayBackgroundOpacityPercent);
+        Assert.True(vm.StartMinimizedToTray);
+    }
 }

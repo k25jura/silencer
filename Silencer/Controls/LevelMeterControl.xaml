@@ -4,9 +4,9 @@
              SnapsToDevicePixels="True">
     <Grid>
         <Grid.RowDefinitions>
-            <RowDefinition Height="24" />
-            <RowDefinition Height="28" />
-            <RowDefinition Height="18" />
+            <RowDefinition x:Name="BadgeRow" Height="24" />
+            <RowDefinition x:Name="TrackRow" Height="28" />
+            <RowDefinition x:Name="ScaleLabelsRow" Height="18" />
         </Grid.RowDefinitions>
 
         <!-- Hover / drag floating dB value pill for threshold picker -->
@@ -83,7 +83,8 @@
                              HorizontalAlignment="Center"
                              VerticalAlignment="Top"
                              Fill="#E5484D" />
-                    <Border Width="2"
+                    <Border x:Name="ThresholdLine"
+                            Width="2"
                             Height="20"
                             Margin="0,4,0,0"
                             HorizontalAlignment="Center"

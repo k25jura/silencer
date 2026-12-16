@@ -78,6 +78,7 @@ public interface IStartupService
 public sealed class StartupService : IStartupService
 {
     public const string DefaultValueName = "Silencer";
+    public const string StartupArgument = "--startup";
 
     private readonly IStartupRegistryStore _store;
     private readonly Func<string?> _executablePathProvider;
@@ -239,7 +240,25 @@ public sealed class StartupService : IStartupService
             return null;
         }
 
-        return $"\"{trimmed}\"";
+        return $"\"{trimmed}\" {StartupArgument}";
+    }
+
+    public static bool HasStartupArgument(string[]? args)
+    {
+        if (args is null || args.Length == 0)
+        {
+            return false;
+        }
+
+        foreach (var arg in args)
+        {
+            if (string.Equals(arg?.Trim(), StartupArgument, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static bool PointsToSilencerExecutable(string command)
@@ -249,7 +268,19 @@ public sealed class StartupService : IStartupService
             return false;
         }
 
-        var unquoted = command.Trim().Trim('\"');
-        return unquoted.EndsWith("Silencer.exe", StringComparison.OrdinalIgnoreCase);
+        var trimmed = command.Trim();
+        string exePart;
+        if (trimmed.StartsWith('\"'))
+        {
+            int closingQuote = trimmed.IndexOf('\"', 1);
+            exePart = closingQuote > 1 ? trimmed[1..closingQuote] : trimmed.Trim('\"');
+        }
+        else
+        {
+            int spaceIdx = trimmed.IndexOf(' ');
+            exePart = spaceIdx > 0 ? trimmed[..spaceIdx] : trimmed;
+        }
+
+        return exePart.EndsWith("Silencer.exe", StringComparison.OrdinalIgnoreCase);
     }
 }

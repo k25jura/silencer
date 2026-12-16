@@ -153,6 +153,18 @@ public partial class MainWindow : Window
         }
     }
 
+    public void ScrollToMeterOverlaySection()
+    {
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () =>
+        {
+            if (_viewModel.IsSettingsPage && MeterOverlaySectionHeader.IsVisible)
+            {
+                var pos = MeterOverlaySectionHeader.TransformToAncestor(SettingsPageView).Transform(new Point(0, 0));
+                SettingsPageView.ScrollToVerticalOffset(Math.Max(0, SettingsPageView.VerticalOffset + pos.Y - 16));
+            }
+        });
+    }
+
     private void OnMinimizeClicked(object sender, RoutedEventArgs e)
     {
         if (_viewModel.MinimizeToTray)

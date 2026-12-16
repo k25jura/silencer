@@ -18,8 +18,11 @@
     </Window.Resources>
 
     <Grid x:Name="RootGrid" Opacity="0" IsHitTestVisible="False">
-        <!-- Dark outer vignette backing so red glow and text read clearly over bright or pink/white screens -->
-        <Grid IsHitTestVisible="False">
+        <!-- Dark outer vignette backing so glow and text read clearly over bright screens -->
+        <Grid x:Name="DarkBackingLayer" IsHitTestVisible="False">
+            <Grid.CacheMode>
+                <BitmapCache />
+            </Grid.CacheMode>
             <Rectangle VerticalAlignment="Top" Height="180">
                 <Rectangle.Fill>
                     <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
@@ -58,98 +61,35 @@
             </Rectangle>
         </Grid>
 
-        <!-- Expanded red screen vignette (pulseable) -->
-        <Grid x:Name="VignetteLayer" IsHitTestVisible="False">
-            <Rectangle VerticalAlignment="Top" Height="165">
-                <Rectangle.Fill>
-                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                        <GradientStop Color="#B8E5484D" Offset="0" />
-                        <GradientStop Color="#52E5484D" Offset="0.38" />
-                        <GradientStop Color="#00E5484D" Offset="1" />
-                    </LinearGradientBrush>
-                </Rectangle.Fill>
-            </Rectangle>
-
-            <Rectangle VerticalAlignment="Bottom" Height="165">
-                <Rectangle.Fill>
-                    <LinearGradientBrush StartPoint="0,1" EndPoint="0,0">
-                        <GradientStop Color="#B8E5484D" Offset="0" />
-                        <GradientStop Color="#52E5484D" Offset="0.38" />
-                        <GradientStop Color="#00E5484D" Offset="1" />
-                    </LinearGradientBrush>
-                </Rectangle.Fill>
-            </Rectangle>
-
-            <Rectangle HorizontalAlignment="Left" Width="165">
-                <Rectangle.Fill>
-                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                        <GradientStop Color="#A8E5484D" Offset="0" />
-                        <GradientStop Color="#44E5484D" Offset="0.38" />
-                        <GradientStop Color="#00E5484D" Offset="1" />
-                    </LinearGradientBrush>
-                </Rectangle.Fill>
-            </Rectangle>
-
-            <Rectangle HorizontalAlignment="Right" Width="165">
-                <Rectangle.Fill>
-                    <LinearGradientBrush StartPoint="1,0" EndPoint="0,0">
-                        <GradientStop Color="#A8E5484D" Offset="0" />
-                        <GradientStop Color="#44E5484D" Offset="0.38" />
-                        <GradientStop Color="#00E5484D" Offset="1" />
-                    </LinearGradientBrush>
-                </Rectangle.Fill>
-            </Rectangle>
+        <!-- Customizable screen glow vignette (cached for smooth 60fps transitions) -->
+        <Grid x:Name="VignetteLayer" Opacity="0" IsHitTestVisible="False">
+            <Grid.CacheMode>
+                <BitmapCache />
+            </Grid.CacheMode>
+            <Rectangle x:Name="TopEdgeGlow" VerticalAlignment="Top" Height="165" />
+            <Rectangle x:Name="BottomEdgeGlow" VerticalAlignment="Bottom" Height="165" />
+            <Rectangle x:Name="LeftEdgeGlow" HorizontalAlignment="Left" Width="165" />
+            <Rectangle x:Name="RightEdgeGlow" HorizontalAlignment="Right" Width="165" />
 
             <!-- Four deep radial corner vignettes -->
-            <Rectangle HorizontalAlignment="Left" VerticalAlignment="Top" Width="380" Height="380">
-                <Rectangle.Fill>
-                    <RadialGradientBrush Center="0,0" GradientOrigin="0,0" RadiusX="1" RadiusY="1">
-                        <GradientStop Color="#9CE5484D" Offset="0" />
-                        <GradientStop Color="#3AE5484D" Offset="0.45" />
-                        <GradientStop Color="#00E5484D" Offset="1" />
-                    </RadialGradientBrush>
-                </Rectangle.Fill>
-            </Rectangle>
-
-            <Rectangle HorizontalAlignment="Right" VerticalAlignment="Top" Width="380" Height="380">
-                <Rectangle.Fill>
-                    <RadialGradientBrush Center="1,0" GradientOrigin="1,0" RadiusX="1" RadiusY="1">
-                        <GradientStop Color="#9CE5484D" Offset="0" />
-                        <GradientStop Color="#3AE5484D" Offset="0.45" />
-                        <GradientStop Color="#00E5484D" Offset="1" />
-                    </RadialGradientBrush>
-                </Rectangle.Fill>
-            </Rectangle>
-
-            <Rectangle HorizontalAlignment="Left" VerticalAlignment="Bottom" Width="380" Height="380">
-                <Rectangle.Fill>
-                    <RadialGradientBrush Center="0,1" GradientOrigin="0,1" RadiusX="1" RadiusY="1">
-                        <GradientStop Color="#9CE5484D" Offset="0" />
-                        <GradientStop Color="#3AE5484D" Offset="0.45" />
-                        <GradientStop Color="#00E5484D" Offset="1" />
-                    </RadialGradientBrush>
-                </Rectangle.Fill>
-            </Rectangle>
-
-            <Rectangle HorizontalAlignment="Right" VerticalAlignment="Bottom" Width="380" Height="380">
-                <Rectangle.Fill>
-                    <RadialGradientBrush Center="1,1" GradientOrigin="1,1" RadiusX="1" RadiusY="1">
-                        <GradientStop Color="#9CE5484D" Offset="0" />
-                        <GradientStop Color="#3AE5484D" Offset="0.45" />
-                        <GradientStop Color="#00E5484D" Offset="1" />
-                    </RadialGradientBrush>
-                </Rectangle.Fill>
-            </Rectangle>
+            <Rectangle x:Name="TopLeftCornerGlow" HorizontalAlignment="Left" VerticalAlignment="Top" Width="380" Height="380" />
+            <Rectangle x:Name="TopRightCornerGlow" HorizontalAlignment="Right" VerticalAlignment="Top" Width="380" Height="380" />
+            <Rectangle x:Name="BottomLeftCornerGlow" HorizontalAlignment="Left" VerticalAlignment="Bottom" Width="380" Height="380" />
+            <Rectangle x:Name="BottomRightCornerGlow" HorizontalAlignment="Right" VerticalAlignment="Bottom" Width="380" Height="380" />
         </Grid>
 
-        <!-- Frameless double-proof alert message with soft radial dark halo (no box container) -->
+        <!-- Frameless double-proof alert message with toggleable soft radial dark halo -->
         <Grid x:Name="WarningBanner"
               HorizontalAlignment="Center"
               VerticalAlignment="Top"
               Margin="0,44,0,0"
               IsHitTestVisible="False">
+            <Grid.CacheMode>
+                <BitmapCache />
+            </Grid.CacheMode>
+
             <!-- Soft frameless radial dark shadow cloud behind the text/icon -->
-            <Ellipse Margin="-48,-24,-48,-24" IsHitTestVisible="False">
+            <Ellipse x:Name="VisibilityShadowHalo" Margin="-48,-24,-48,-24" IsHitTestVisible="False">
                 <Ellipse.Fill>
                     <RadialGradientBrush RadiusX="0.52" RadiusY="0.52">
                         <GradientStop Color="#C4070709" Offset="0" />
@@ -159,15 +99,8 @@
                 </Ellipse.Fill>
             </Ellipse>
 
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <StackPanel.Effect>
-                    <DropShadowEffect Color="#000000"
-                                      BlurRadius="22"
-                                      ShadowDepth="0"
-                                      Opacity="0.95" />
-                </StackPanel.Effect>
-
-                <!-- Warning triangle icon matched to the combined height of both text lines, double-proof dark halo outline -->
+            <StackPanel x:Name="BannerContentStack" Orientation="Horizontal" VerticalAlignment="Center">
+                <!-- Warning triangle icon matched to text height, double-proof dark halo outline -->
                 <Viewbox x:Name="WarningIcon"
                          Width="52"
                          Height="52"
@@ -175,23 +108,26 @@
                          Margin="0,0,16,0">
                     <Canvas Width="24" Height="24">
                         <!-- Outer dark contrast stroke -->
-                        <Path Data="M 10.29,3.86 L 1.82,18 A 2,2 0 0 0 3.53,21 H 20.47 A 2,2 0 0 0 22.18,18 L 13.71,3.86 A 2,2 0 0 0 10.29,3.86 Z"
+                        <Path x:Name="IconOutlinePath"
+                              Data="M 10.29,3.86 L 1.82,18 A 2,2 0 0 0 3.53,21 H 20.47 A 2,2 0 0 0 22.18,18 L 13.71,3.86 A 2,2 0 0 0 10.29,3.86 Z"
                               Stroke="#EB08080A"
                               StrokeThickness="4.6"
                               StrokeLineJoin="Round"
                               Fill="#88120A0B" />
-                        <!-- Bright crimson warning stroke -->
-                        <Path Data="M 10.29,3.86 L 1.82,18 A 2,2 0 0 0 3.53,21 H 20.47 A 2,2 0 0 0 22.18,18 L 13.71,3.86 A 2,2 0 0 0 10.29,3.86 Z"
+                        <!-- Accent warning stroke -->
+                        <Path x:Name="IconAccentPath"
+                              Data="M 10.29,3.86 L 1.82,18 A 2,2 0 0 0 3.53,21 H 20.47 A 2,2 0 0 0 22.18,18 L 13.71,3.86 A 2,2 0 0 0 10.29,3.86 Z"
                               Stroke="#FF4D52"
                               StrokeThickness="2.0"
                               StrokeLineJoin="Round" />
-                        <!-- Exclamation dark outline + bright fill -->
+                        <!-- Exclamation dark outline + accent fill -->
                         <Path Data="M 12,8.6 V 13.6"
                               Stroke="#EB08080A"
                               StrokeThickness="4.0"
                               StrokeStartLineCap="Round"
                               StrokeEndLineCap="Round" />
-                        <Path Data="M 12,8.6 V 13.6"
+                        <Path x:Name="IconExclamationStem"
+                              Data="M 12,8.6 V 13.6"
                               Stroke="#FF5C60"
                               StrokeThickness="2.1"
                               StrokeStartLineCap="Round"
@@ -201,7 +137,8 @@
                                  Canvas.Left="10.0"
                                  Canvas.Top="15.4"
                                  Fill="#EB08080A" />
-                        <Ellipse Width="2.4"
+                        <Ellipse x:Name="IconExclamationDot"
+                                 Width="2.4"
                                  Height="2.4"
                                  Canvas.Left="10.8"
                                  Canvas.Top="16.2"
@@ -209,23 +146,38 @@
                     </Canvas>
                 </Viewbox>
 
-                <!-- Enlarged double-proof dark-outlined white text -->
-                <StackPanel VerticalAlignment="Center">
-                    <controls:OutlinedTextControl Text="{Binding [Overlay_KeepItDown]}"
+                <!-- Enlarged double-proof dark-outlined white text (stacked or inline) -->
+                <StackPanel x:Name="TextStack" Orientation="Vertical" VerticalAlignment="Center">
+                    <controls:OutlinedTextControl x:Name="TitleTextControl"
+                                                  Text="{Binding [Overlay_KeepItDown]}"
                                                   FontFamily="{StaticResource OverlayFont}"
                                                   FontSize="30"
                                                   FontWeight="Bold"
                                                   Fill="#FFFFFF"
                                                   Stroke="#EE08080A"
-                                                  StrokeThickness="3.6" />
-                    <controls:OutlinedTextControl Text="{Binding [Overlay_Subtitle]}"
+                                                  StrokeThickness="3.6"
+                                                  VerticalAlignment="Center" />
+                    <controls:OutlinedTextControl x:Name="InlineSeparator"
+                                                  Text="·"
+                                                  FontFamily="{StaticResource OverlayFont}"
+                                                  FontSize="22"
+                                                  FontWeight="Bold"
+                                                  Fill="#D0D0D6"
+                                                  Stroke="#EE08080A"
+                                                  StrokeThickness="2.8"
+                                                  Margin="10,0,10,0"
+                                                  VerticalAlignment="Center"
+                                                  Visibility="Collapsed" />
+                    <controls:OutlinedTextControl x:Name="SubtitleTextControl"
+                                                  Text="{Binding [Overlay_Subtitle]}"
                                                   FontFamily="{StaticResource OverlayFont}"
                                                   FontSize="14.5"
                                                   FontWeight="SemiBold"
                                                   Fill="#F0F0F4"
                                                   Stroke="#EE08080A"
                                                   StrokeThickness="2.8"
-                                                  Margin="0,-3,0,0" />
+                                                  Margin="0,-3,0,0"
+                                                  VerticalAlignment="Center" />
                 </StackPanel>
             </StackPanel>
         </Grid>

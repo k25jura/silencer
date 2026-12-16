@@ -152,11 +152,13 @@ public sealed class WpfOverlayIntegrationTests
                 window.UpdateLayout();
 
                 vm.SoundPreset = AlertSoundPreset.LowPulse;
-                vm.OverlayPosition = OverlayPosition.BottomRight;
+                vm.OverlayPosition = OverlayPosition.MiddleLeft;
+                vm.OverlayGlowColorInput = "#38BDF8";
                 vm.SelectLanguageCommand.Execute("uk");
                 Assert.Equal("uk", vm.CurrentLanguage);
                 Assert.Equal(AlertSoundPreset.LowPulse, vm.SoundPreset);
-                Assert.Equal(OverlayPosition.BottomRight, vm.OverlayPosition);
+                Assert.Equal(OverlayPosition.MiddleLeft, vm.OverlayPosition);
+                Assert.Equal("#38BDF8", vm.OverlayGlowColor);
 
                 // Verify embedded Manrope font resolves cleanly with Ukrainian glyphs
                 var fontFamily = (System.Windows.Media.FontFamily)theme["AppFontFamily"];
@@ -189,6 +191,158 @@ public sealed class WpfOverlayIntegrationTests
                 {
                     File.Delete(tempConfig);
                 }
+            }
+        });
+
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join(TimeSpan.FromSeconds(10));
+
+        Assert.Null(threadException);
+    }
+
+    [Fact]
+    public void MeterOverlayWindow_TogglesClickThroughWin32StylesAndClampsOffscreenBounds()
+    {
+        Exception? threadException = null;
+        long unlockedExStyle = 0;
+        long lockedExStyle = 0;
+        Rect clamped = default;
+        string tempConfig = Path.Combine(Path.GetTempPath(), $"silencer_meter_test_{Guid.NewGuid():N}.json");
+
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                var monitor = new DummyMonitor();
+                using var sound = new SoundAlertService(() => TimeSpan.Zero, new SilentSoundBackend());
+                var config = new ConfigService(tempConfig);
+                var loc = new LocalizationService("en");
+                using var vm = new MainViewModel(monitor, sound, config, loc, a => a(), new StartupService(new NullStartupStore()));
+
+                var meterOverlay = new MeterOverlayWindow(vm);
+                var helper = new WindowInteropHelper(meterOverlay);
+                IntPtr hwnd = helper.EnsureHandle();
+
+                meterOverlay.SetUnlocked(true);
+                unlockedExStyle = Win32.GetWindowLongPtr(hwnd, Win32.GWL_EXSTYLE);
+
+                meterOverlay.SetUnlocked(false);
+                lockedExStyle = Win32.GetWindowLongPtr(hwnd, Win32.GWL_EXSTYLE);
+
+                // Verify off-screen persisted bounds clamp cleanly onto active work area
+                var screens = new[] { new Rect(0, 0, 1920, 1040) };
+                clamped = MeterOverlayWindow.ClampCardBoundsToScreens(new Rect(3500, -400, 300, 62), screens);
+
+                // Verify card bounds <-> window bounds round-trip preserves exact card position (within 1 DIP Win32 DPI rounding)
+                meterOverlay.ApplyCardBounds(new Rect(100, 200, 320, 68));
+                var readBack = meterOverlay.GetCurrentCardBounds();
+                Assert.InRange(readBack.Left, 99.0, 101.0);
+                Assert.InRange(readBack.Top, 199.0, 201.0);
+                Assert.InRange(readBack.Width, 319.0, 321.0);
+                Assert.InRange(readBack.Height, 67.0, 69.0);
+
+                meterOverlay.Shutdown();
+            }
+            catch (Exception ex)
+            {
+                threadException = ex;
+            }
+            finally
+            {
+                if (File.Exists(tempConfig))
+                {
+                    File.Delete(tempConfig);
+                }
+            }
+        });
+
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join(TimeSpan.FromSeconds(10));
+
+        Assert.Null(threadException);
+
+        // Unlocked: layered tool window, NOT click-through
+        Assert.Equal(0, unlockedExStyle & Win32.WS_EX_TRANSPARENT);
+        Assert.Equal(0, unlockedExStyle & Win32.WS_EX_NOACTIVATE);
+        Assert.NotEqual(0, unlockedExStyle & Win32.WS_EX_LAYERED);
+        Assert.NotEqual(0, unlockedExStyle & Win32.WS_EX_TOOLWINDOW);
+
+        // Locked: click-through + no-activate restored
+        Assert.NotEqual(0, lockedExStyle & Win32.WS_EX_TRANSPARENT);
+        Assert.NotEqual(0, lockedExStyle & Win32.WS_EX_NOACTIVATE);
+        Assert.NotEqual(0, lockedExStyle & Win32.WS_EX_LAYERED);
+        Assert.NotEqual(0, lockedExStyle & Win32.WS_EX_TOOLWINDOW);
+
+        // Offscreen coords clamped inside primary work area with top chrome clearance
+        Assert.InRange(clamped.Left, 0, 1920 - 300);
+        Assert.InRange(clamped.Top, MeterOverlayWindow.ChromeTop, 1040 - 62);
+    }
+
+    [Fact]
+    public void OverlayWindow_AppliesNinePositionsGlowColorIntensityAndTextCustomization()
+    {
+        Exception? threadException = null;
+
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                var loc = new LocalizationService("en");
+                var overlay = new OverlayWindow(loc);
+                _ = new WindowInteropHelper(overlay).EnsureHandle();
+
+                var customOptions = new OverlayAlertOptions(
+                    PulseEnabled: true,
+                    Position: OverlayPosition.MiddleRight,
+                    HoldUntilSoundEnds: false,
+                    GlowColor: "#38bdf8",
+                    GlowIntensity: 0.0,
+                    TitleText: "Quiet down",
+                    SubtitleText: "Mic peaking",
+                    ShowSubtitle: true,
+                    TextInline: true,
+                    ShowVisibilityShadow: false);
+
+                overlay.ApplyAlertCustomization(customOptions);
+                overlay.ApplyBannerPosition(OverlayPosition.MiddleRight, 44, 44, 44, 44);
+
+                Assert.Equal("#38BDF8", overlay.ActiveGlowColor);
+                Assert.Equal(0.0, overlay.ActiveGlowIntensity);
+                Assert.Equal("Quiet down", overlay.DisplayedTitle);
+                Assert.Equal("Mic peaking", overlay.DisplayedSubtitle);
+                Assert.True(overlay.IsInlineLayout);
+                Assert.False(overlay.IsVisibilityShadowVisible);
+                Assert.Equal(OverlayPosition.MiddleRight, overlay.LastAppliedPosition);
+
+                // Blank title/subtitle fall back to localized defaults and hiding subtitle clears displayed subtitle
+                var defaultTextOptions = customOptions with
+                {
+                    Position = OverlayPosition.MiddleLeft,
+                    TitleText = null,
+                    SubtitleText = null,
+                    ShowSubtitle = false,
+                    TextInline = false,
+                    ShowVisibilityShadow = true,
+                    GlowIntensity = 0.75
+                };
+
+                overlay.ApplyAlertCustomization(defaultTextOptions);
+                overlay.ApplyBannerPosition(OverlayPosition.MiddleLeft, 44, 44, 44, 44);
+
+                Assert.Equal(loc["Overlay_KeepItDown"], overlay.DisplayedTitle);
+                Assert.Equal(string.Empty, overlay.DisplayedSubtitle);
+                Assert.False(overlay.IsInlineLayout);
+                Assert.True(overlay.IsVisibilityShadowVisible);
+                Assert.Equal(0.75, overlay.ActiveGlowIntensity);
+                Assert.Equal(OverlayPosition.MiddleLeft, overlay.LastAppliedPosition);
+
+                overlay.Shutdown();
+            }
+            catch (Exception ex)
+            {
+                threadException = ex;
             }
         });
 
