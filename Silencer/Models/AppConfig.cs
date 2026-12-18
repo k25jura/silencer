@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Silencer.Models;
 
 public enum AlertSoundPreset
@@ -73,9 +75,11 @@ public sealed class AppConfig
     public int SustainDurationMs { get; set; } = DefaultSustainMs;
     public bool SoundAlertEnabled { get; set; } = true;
     public double CooldownSeconds { get; set; } = DefaultCooldownSeconds;
-    public bool MinimizeToTray { get; set; } = true;
+    public bool CloseToTray { get; set; } = true;
     public bool StartMinimizedToTray { get; set; } = true;
     public bool WindowsNotificationsEnabled { get; set; } = true;
+    public bool UiAnimationsEnabled { get; set; } = true;
+    public Dictionary<string, string> Hotkeys { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public bool ScheduleEnabled { get; set; }
     public string ScheduleStartTime { get; set; } = DefaultScheduleStart;
     public string ScheduleEndTime { get; set; } = DefaultScheduleEnd;
@@ -154,6 +158,7 @@ public sealed class AppConfig
         var glowColor = NormalizeHexColor(OverlayGlowColor);
         var titleText = NormalizeOptionalText(OverlayTitleText, MaxOverlayTitleLength);
         var subtitleText = NormalizeOptionalText(OverlaySubtitleText, MaxOverlaySubtitleLength);
+        var hotkeys = SanitizeHotkeys(Hotkeys);
 
         return new AppConfig
         {
@@ -162,9 +167,11 @@ public sealed class AppConfig
             SustainDurationMs = sustain,
             SoundAlertEnabled = SoundAlertEnabled,
             CooldownSeconds = Math.Round(cooldown, 1),
-            MinimizeToTray = MinimizeToTray,
+            CloseToTray = CloseToTray,
             StartMinimizedToTray = StartMinimizedToTray,
             WindowsNotificationsEnabled = WindowsNotificationsEnabled,
+            UiAnimationsEnabled = UiAnimationsEnabled,
+            Hotkeys = hotkeys,
             ScheduleEnabled = ScheduleEnabled,
             ScheduleStartTime = Services.ScheduleEvaluator.NormalizeTimeString(ScheduleStartTime, DefaultScheduleStart),
             ScheduleEndTime = Services.ScheduleEvaluator.NormalizeTimeString(ScheduleEndTime, DefaultScheduleEnd),
@@ -245,5 +252,35 @@ public sealed class AppConfig
             "uk" => "uk",
             _ => "en"
         };
+    }
+
+    public static string DetectSystemLanguage(CultureInfo? uiCulture = null)
+    {
+        var culture = uiCulture ?? CultureInfo.CurrentUICulture;
+        return NormalizeLanguage(culture.TwoLetterISOLanguageName);
+    }
+
+    public static Dictionary<string, string> SanitizeHotkeys(Dictionary<string, string>? raw)
+    {
+        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (raw is null || raw.Count == 0)
+        {
+            return result;
+        }
+
+        foreach (var kv in raw)
+        {
+            if (!Enum.TryParse<HotkeyAction>(kv.Key, ignoreCase: true, out var action))
+            {
+                continue;
+            }
+
+            if (HotkeyBinding.TryParse(kv.Value, out var binding) && binding is not null)
+            {
+                result[action.ToString()] = binding.ToConfigString();
+            }
+        }
+
+        return result;
     }
 }

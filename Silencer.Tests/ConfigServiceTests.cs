@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO;
 using Silencer.Models;
 using Silencer.Services;
@@ -27,7 +28,7 @@ public sealed class ConfigServiceTests : IDisposable
     [Fact]
     public void Load_WhenFileMissing_ReturnsDefaults()
     {
-        var service = new ConfigService(_configPath);
+        var service = new ConfigService(_configPath, () => new CultureInfo("en-US"));
 
         var config = service.Load();
 
@@ -36,7 +37,9 @@ public sealed class ConfigServiceTests : IDisposable
         Assert.Equal(250, config.SustainDurationMs);
         Assert.True(config.SoundAlertEnabled);
         Assert.Equal(3.0, config.CooldownSeconds);
-        Assert.True(config.MinimizeToTray);
+        Assert.True(config.CloseToTray);
+        Assert.True(config.UiAnimationsEnabled);
+        Assert.Empty(config.Hotkeys);
         Assert.True(config.OverlayEnabled);
         Assert.True(config.OverlayPulseEnabled);
         Assert.Equal(OverlayPosition.TopCenter, config.OverlayPosition);
@@ -75,7 +78,13 @@ public sealed class ConfigServiceTests : IDisposable
             SustainDurationMs = 400,
             SoundAlertEnabled = false,
             CooldownSeconds = 4.5,
-            MinimizeToTray = false,
+            CloseToTray = false,
+            UiAnimationsEnabled = false,
+            Hotkeys = new Dictionary<string, string>
+            {
+                ["TogglePause"] = "Ctrl+Shift+M",
+                ["ThresholdUp"] = "Ctrl+Up"
+            },
             OverlayEnabled = false,
             OverlayPulseEnabled = false,
             OverlayPosition = OverlayPosition.BottomRight,
@@ -110,7 +119,10 @@ public sealed class ConfigServiceTests : IDisposable
         Assert.Equal(400, loaded.SustainDurationMs);
         Assert.False(loaded.SoundAlertEnabled);
         Assert.Equal(4.5, loaded.CooldownSeconds);
-        Assert.False(loaded.MinimizeToTray);
+        Assert.False(loaded.CloseToTray);
+        Assert.False(loaded.UiAnimationsEnabled);
+        Assert.Equal("Ctrl+Shift+M", loaded.Hotkeys["TogglePause"]);
+        Assert.Equal("Ctrl+Up", loaded.Hotkeys["ThresholdUp"]);
         Assert.False(loaded.OverlayEnabled);
         Assert.False(loaded.OverlayPulseEnabled);
         Assert.Equal(OverlayPosition.BottomRight, loaded.OverlayPosition);
@@ -141,7 +153,7 @@ public sealed class ConfigServiceTests : IDisposable
     {
         Directory.CreateDirectory(_tempDir);
         File.WriteAllText(_configPath, "{ not valid json !!!");
-        var service = new ConfigService(_configPath);
+        var service = new ConfigService(_configPath, () => new CultureInfo("en-US"));
 
         var config = service.Load();
 
@@ -226,5 +238,41 @@ public sealed class ConfigServiceTests : IDisposable
         Assert.Null(sanitized.OverlaySubtitleText);
         Assert.Equal("#38BDF8", AppConfig.NormalizeHexColor("38bdf8"));
         Assert.Equal(AppConfig.DefaultOverlayGlowColor, AppConfig.NormalizeHexColor("#12345"));
+    }
+
+    [Fact]
+    public void Load_MigratesLegacyMinimizeToTrayAndSanitizesHotkeys()
+    {
+        Directory.CreateDirectory(_tempDir);
+        File.WriteAllText(_configPath, """
+        {
+          "MinimizeToTray": false,
+          "Hotkeys": {
+            "TogglePause": "ctrl+alt+p",
+            "UnknownAction": "Ctrl+Q",
+            "SwitchMicrophone": "Shift+A"
+          }
+        }
+        """);
+        var service = new ConfigService(_configPath);
+
+        var config = service.Load();
+
+        Assert.False(config.CloseToTray);
+        Assert.Single(config.Hotkeys);
+        Assert.Equal("Ctrl+Alt+P", config.Hotkeys["TogglePause"]);
+    }
+
+    [Theory]
+    [InlineData("uk-UA", "uk")]
+    [InlineData("en-US", "en")]
+    [InlineData("de-DE", "en")]
+    public void Load_OnFirstLaunch_AutoDetectsLanguageFromSystemCulture(string cultureName, string expectedLanguage)
+    {
+        var service = new ConfigService(_configPath, () => new CultureInfo(cultureName));
+
+        var config = service.Load();
+
+        Assert.Equal(expectedLanguage, config.Language);
     }
 }

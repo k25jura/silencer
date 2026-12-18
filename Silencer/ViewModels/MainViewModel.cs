@@ -56,6 +56,9 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private readonly ConfigService _configService;
     private readonly LocalizationService _loc;
     private readonly IStartupService _startupService;
+    private readonly IShortcutService? _shortcutService;
+    private readonly IHotkeyService? _hotkeyService;
+    private readonly ISystemAnimationMonitor? _systemAnimationMonitor;
     private readonly IUpdateCheckService _updateCheckService;
     private readonly IWindowsNotificationService? _notificationService;
     private readonly Func<TimeSpan> _timeOfDayProvider;
@@ -65,7 +68,10 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private readonly System.Threading.Timer _calibrationTimer;
     private readonly System.Threading.Timer _resetConfirmTimer;
     private readonly System.Threading.Timer _scheduleTimer;
+    private readonly System.Threading.Timer _updateResetTimer;
     private readonly List<CalibrationSample> _calibrationSamples = [];
+    private readonly Dictionary<HotkeyAction, HotkeyBinding?> _hotkeyBindings = [];
+    private readonly Dictionary<HotkeyAction, HotkeySlotViewModel> _hotkeySlotMap = [];
 
     private AudioLevelEventArgs? _pendingLevel;
     private int _levelUiDispatchQueued;
@@ -94,9 +100,13 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private AlertSoundPreset _soundPreset = AlertSoundPreset.SoftChime;
     private double _notificationVolume = AppConfig.DefaultNotificationVolume;
     private string? _customSoundPath;
-    private bool _minimizeToTray = true;
+    private bool _closeToTray = true;
     private bool _startMinimizedToTray = true;
     private bool _windowsNotificationsEnabled = true;
+    private bool _uiAnimationsEnabled = true;
+    private bool _systemAnimationsEnabled = true;
+    private bool _hasDesktopShortcut;
+    private bool _hasStartMenuShortcut;
     private bool _scheduleEnabled;
     private string _scheduleStartTime = AppConfig.DefaultScheduleStart;
     private string _scheduleEndTime = AppConfig.DefaultScheduleEnd;
@@ -125,11 +135,15 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private bool _startWithWindows;
     private bool _isMonitoring;
     private AudioMonitorErrorKind _errorKind = AudioMonitorErrorKind.None;
+    private string? _errorDetail;
+    private DateTime _lastOverlayDeactivateLockUtc = DateTime.MinValue;
 
     private UpdateCheckStatus _updateStatus = UpdateCheckStatus.Idle;
     private string? _latestReleaseVersion;
     private string? _notifiedUpdateVersion;
     private string _latestReleaseUrl = UpdateCheckService.ReleasesPageUrl;
+    internal int MinUpdateCheckDisplayMs { get; set; } = 350;
+    internal int UpdateStatusResetDelayMs { get; set; } = 3500;
 
     private CalibrationPhase _calibrationPhase = CalibrationPhase.Idle;
     private double _calibrationPhaseElapsedMs;
@@ -157,7 +171,10 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         IUpdateCheckService? updateCheckService = null,
         IWindowsNotificationService? notificationService = null,
         Func<TimeSpan>? timeOfDayProvider = null,
-        Func<bool>? isAppFocusedProvider = null)
+        Func<bool>? isAppFocusedProvider = null,
+        IHotkeyService? hotkeyService = null,
+        IShortcutService? shortcutService = null,
+        ISystemAnimationMonitor? systemAnimationMonitor = null)
     {
         _audioMonitor = audioMonitor ?? throw new ArgumentNullException(nameof(audioMonitor));
         _soundAlert = soundAlert ?? throw new ArgumentNullException(nameof(soundAlert));
@@ -165,6 +182,9 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _loc = localization ?? throw new ArgumentNullException(nameof(localization));
         _uiInvoke = uiInvoke ?? throw new ArgumentNullException(nameof(uiInvoke));
         _startupService = startupService ?? new StartupService();
+        _shortcutService = shortcutService;
+        _hotkeyService = hotkeyService;
+        _systemAnimationMonitor = systemAnimationMonitor;
         _updateCheckService = updateCheckService ?? new UpdateCheckService();
         _notificationService = notificationService;
         _timeOfDayProvider = timeOfDayProvider ?? (() => DateTime.Now.TimeOfDay);
@@ -189,10 +209,16 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             null,
             TimeSpan.FromSeconds(15),
             TimeSpan.FromSeconds(15));
+        _updateResetTimer = new System.Threading.Timer(
+            _ => _uiInvoke(ResetTransientUpdateStatus),
+            null,
+            Timeout.Infinite,
+            Timeout.Infinite);
 
         TestAlertCommand = new RelayCommand(ExecuteTestAlert);
         PreviewSoundCommand = new RelayCommand(ExecutePreviewSound);
         TogglePauseCommand = new RelayCommand(ExecuteTogglePause);
+        RetryMonitoringCommand = new RelayCommand(ExecuteRetryMonitoring);
         ToggleGraphCommand = new RelayCommand(() => IsGraphExpanded = !IsGraphExpanded);
         RefreshDevicesCommand = new RelayCommand(RefreshDevices);
         SelectLanguageCommand = new RelayCommand(param =>
@@ -223,9 +249,17 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             }
         });
 
+        InitializeHotkeySlots();
         LoadConfig();
+        _systemAnimationsEnabled = _systemAnimationMonitor?.IsSystemAnimationEnabled ?? UiMotion.SystemEnabled;
+        UiMotion.SystemEnabled = _systemAnimationsEnabled;
+        UiMotion.UserEnabled = _uiAnimationsEnabled;
+
         _startupService.SyncExecutablePathIfEnabled();
         _startWithWindows = _startupService.IsEnabled();
+        _shortcutService?.SyncExistingShortcuts();
+        _hasDesktopShortcut = _shortcutService?.HasDesktopShortcut() ?? false;
+        _hasStartMenuShortcut = _shortcutService?.HasStartMenuShortcut() ?? false;
         RebuildLocalizedChoices();
 
         _audioMonitor.LevelUpdated += OnAudioLevelUpdated;
@@ -235,6 +269,17 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _soundAlert.PlaybackFinished += OnSoundPlaybackFinished;
         _soundAlert.PlaybackStateChanged += OnSoundPlaybackStateChanged;
         _loc.LanguageChanged += OnLanguageChanged;
+
+        if (_hotkeyService is not null)
+        {
+            _hotkeyService.HotkeyPressed += OnGlobalHotkeyPressed;
+            ApplyHotkeysToService();
+        }
+
+        if (_systemAnimationMonitor is not null)
+        {
+            _systemAnimationMonitor.SystemAnimationChanged += OnSystemAnimationChanged;
+        }
 
         RefreshDevices();
         if (_scheduleEnabled)
@@ -267,10 +312,12 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public ObservableCollection<AudioDeviceItem> Devices { get; } = [];
     public ObservableCollection<LocalizedChoice<AlertSoundPreset>> SoundPresetChoices { get; } = [];
     public ObservableCollection<LocalizedChoice<OverlayPosition>> OverlayPositionChoices { get; } = [];
+    public ObservableCollection<HotkeySlotViewModel> HotkeySlots { get; } = [];
 
     public ICommand TestAlertCommand { get; }
     public ICommand PreviewSoundCommand { get; }
     public ICommand TogglePauseCommand { get; }
+    public ICommand RetryMonitoringCommand { get; }
     public ICommand ToggleGraphCommand { get; }
     public ICommand RefreshDevicesCommand { get; }
     public ICommand SelectLanguageCommand { get; }
@@ -378,7 +425,13 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                 ScheduleSave();
                 if (IsMonitoring)
                 {
+                    ClearDeviceErrorState();
                     _audioMonitor.SwitchDevice(_preferredDeviceId);
+                    IsMonitoring = _audioMonitor.IsMonitoring;
+                }
+                else if (HasDeviceError)
+                {
+                    StartMonitoring();
                 }
             }
         }
@@ -926,8 +979,10 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     public bool IsMeterOverlayUnlocked => _isMeterOverlayUnlocked;
 
+    public bool AreMeterOverlayAppearanceControlsEnabled => _isMeterOverlayVisible || _isMeterOverlayUnlocked;
+
     public string EditMeterOverlayButtonLabel =>
-        _isMeterOverlayVisible && _isMeterOverlayUnlocked
+        _isMeterOverlayUnlocked
             ? _loc["Settings_MeterOverlayLock"]
             : _loc["Settings_MeterOverlayEdit"];
 
@@ -1000,19 +1055,96 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
-    public bool MinimizeToTray
+    public bool CloseToTray
     {
-        get => _minimizeToTray;
+        get => _closeToTray;
         set
         {
-            if (_minimizeToTray == value)
+            if (_closeToTray == value)
             {
                 return;
             }
 
-            _minimizeToTray = value;
+            _closeToTray = value;
             OnPropertyChanged();
             ScheduleSave();
+        }
+    }
+
+    public bool UiAnimationsEnabled
+    {
+        get => _uiAnimationsEnabled && _systemAnimationsEnabled;
+        set
+        {
+            if (!_systemAnimationsEnabled)
+            {
+                OnPropertyChanged();
+                return;
+            }
+
+            if (_uiAnimationsEnabled == value)
+            {
+                return;
+            }
+
+            _uiAnimationsEnabled = value;
+            UiMotion.UserEnabled = value;
+            OnPropertyChanged();
+            ScheduleSave();
+        }
+    }
+
+    public bool CanToggleUiAnimations => _systemAnimationsEnabled;
+    public bool IsUiAnimationsBlockedBySystem => !_systemAnimationsEnabled;
+    public string UiAnimationsHint => _systemAnimationsEnabled
+        ? _loc["Settings_UiAnimationsHint"]
+        : _loc["Settings_UiAnimationsSystemDisabledHint"];
+
+    public bool HasDesktopShortcut
+    {
+        get => _hasDesktopShortcut;
+        set
+        {
+            if (_hasDesktopShortcut == value)
+            {
+                return;
+            }
+
+            if (_shortcutService is not null)
+            {
+                _shortcutService.SetDesktopShortcut(value);
+                _hasDesktopShortcut = _shortcutService.HasDesktopShortcut();
+            }
+            else
+            {
+                _hasDesktopShortcut = value;
+            }
+
+            OnPropertyChanged();
+        }
+    }
+
+    public bool HasStartMenuShortcut
+    {
+        get => _hasStartMenuShortcut;
+        set
+        {
+            if (_hasStartMenuShortcut == value)
+            {
+                return;
+            }
+
+            if (_shortcutService is not null)
+            {
+                _shortcutService.SetStartMenuShortcut(value);
+                _hasStartMenuShortcut = _shortcutService.HasStartMenuShortcut();
+            }
+            else
+            {
+                _hasStartMenuShortcut = value;
+            }
+
+            OnPropertyChanged();
         }
     }
 
@@ -1165,21 +1297,41 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     }
 
     public bool IsPaused => !_isMonitoring;
+    public AudioMonitorErrorKind ErrorKind => _errorKind;
     public bool HasDeviceError => _errorKind != AudioMonitorErrorKind.None;
     public string PauseButtonLabel => IsMonitoring ? _loc["Action_Pause"] : _loc["Action_Resume"];
+
+    public string DeviceErrorMessage
+    {
+        get
+        {
+            return _errorKind switch
+            {
+                AudioMonitorErrorKind.NoDevice => _loc["DeviceError_NoDevice"],
+                AudioMonitorErrorKind.Disconnected => _loc["DeviceError_Disconnected"],
+                AudioMonitorErrorKind.OpenFailed when IsUnsupportedFormatDetail(_errorDetail) => _loc["DeviceError_UnsupportedFormat"],
+                AudioMonitorErrorKind.OpenFailed when !string.IsNullOrWhiteSpace(_errorDetail) =>
+                    _loc.Format("DeviceError_OpenFailedDetail", _errorDetail),
+                AudioMonitorErrorKind.OpenFailed => _loc["DeviceError_OpenFailed"],
+                _ => string.Empty
+            };
+        }
+    }
 
     public string MeterHeaderTitle
     {
         get
         {
+            if (HasDeviceError)
+            {
+                return _errorKind == AudioMonitorErrorKind.OpenFailed
+                    ? _loc["Meter_MicError"]
+                    : _loc["Meter_NoSignal"];
+            }
+
             if (!IsMonitoring)
             {
                 return _loc["Meter_Paused"];
-            }
-
-            if (HasDeviceError)
-            {
-                return _loc["Meter_NoSignal"];
             }
 
             if (IsAlertActive || IsAboveThreshold)
@@ -1422,9 +1574,13 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         MeterOverlayOpacityPercent = (int)Math.Round(defaults.MeterOverlayOpacity * 100.0);
         MeterOverlayBackgroundOpacityPercent = (int)Math.Round(defaults.MeterOverlayBackgroundOpacity * 100.0);
         MeterOverlayHideRequested?.Invoke(this, EventArgs.Empty);
-        MinimizeToTray = defaults.MinimizeToTray;
+        CloseToTray = defaults.CloseToTray;
         StartMinimizedToTray = defaults.StartMinimizedToTray;
         WindowsNotificationsEnabled = defaults.WindowsNotificationsEnabled;
+        _uiAnimationsEnabled = defaults.UiAnimationsEnabled;
+        UiMotion.UserEnabled = _uiAnimationsEnabled;
+        OnPropertyChanged(nameof(UiAnimationsEnabled));
+        ClearAllHotkeys();
         ScheduleEnabled = defaults.ScheduleEnabled;
         ScheduleStartTime = defaults.ScheduleStartTime;
         ScheduleEndTime = defaults.ScheduleEndTime;
@@ -1433,7 +1589,9 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         RefreshDevices();
         if (IsMonitoring)
         {
+            ClearDeviceErrorState();
             _audioMonitor.SwitchDevice(_preferredDeviceId);
+            IsMonitoring = _audioMonitor.IsMonitoring;
         }
 
         SaveConfigNow();
@@ -1534,8 +1692,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     public void StartMonitoring()
     {
-        _errorKind = AudioMonitorErrorKind.None;
-        OnPropertyChanged(nameof(HasDeviceError));
+        ClearDeviceErrorState();
         _audioMonitor.ThresholdDb = _thresholdDb;
         _audioMonitor.SustainDurationMs = _sustainDurationMs;
         _audioMonitor.Start(_preferredDeviceId);
@@ -1544,6 +1701,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     public void StopMonitoring()
     {
+        ClearDeviceErrorState();
         _audioMonitor.Stop();
         IsMonitoring = false;
         CurrentDb = AudioSignalProcessor.MinDb;
@@ -1551,6 +1709,32 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         IsAboveThreshold = false;
         IsAlertActive = false;
     }
+
+    public void ExecuteRetryMonitoring()
+    {
+        RefreshDevices();
+        StartMonitoring();
+    }
+
+    private void ClearDeviceErrorState()
+    {
+        bool hadError = _errorKind != AudioMonitorErrorKind.None || _errorDetail is not null;
+        _errorKind = AudioMonitorErrorKind.None;
+        _errorDetail = null;
+        if (hadError)
+        {
+            OnPropertyChanged(nameof(ErrorKind));
+            OnPropertyChanged(nameof(HasDeviceError));
+            OnPropertyChanged(nameof(DeviceErrorMessage));
+            OnPropertyChanged(nameof(MeterHeaderTitle));
+            OnPropertyChanged(nameof(CurrentDbDisplay));
+        }
+    }
+
+    private static bool IsUnsupportedFormatDetail(string? detail) =>
+        !string.IsNullOrWhiteSpace(detail) &&
+        (detail.Contains("88890008", StringComparison.OrdinalIgnoreCase) ||
+         detail.Contains("UNSUPPORTED_FORMAT", StringComparison.OrdinalIgnoreCase));
 
     public void ExecuteTogglePause()
     {
@@ -1674,16 +1858,232 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
+    public void NotifyMeterOverlayDeactivatedLock()
+    {
+        _lastOverlayDeactivateLockUtc = DateTime.UtcNow;
+    }
+
     public void ExecuteEditMeterOverlay()
     {
-        if (_isMeterOverlayVisible && _isMeterOverlayUnlocked)
+        if (_isMeterOverlayUnlocked)
         {
+            MeterOverlayLockRequested?.Invoke(this, EventArgs.Empty);
+        }
+        else if ((DateTime.UtcNow - _lastOverlayDeactivateLockUtc).TotalMilliseconds < 280)
+        {
+            // Clicking "Lock overlay" in MainWindow activates MainWindow on MouseDown,
+            // which already deactivated and locked the overlay just milliseconds before Click.
+            _lastOverlayDeactivateLockUtc = DateTime.MinValue;
             MeterOverlayLockRequested?.Invoke(this, EventArgs.Empty);
         }
         else
         {
             MeterOverlayShowRequested?.Invoke(this, true);
         }
+    }
+
+    public void SetHotkey(HotkeyAction action, HotkeyBinding? binding)
+    {
+        _hotkeyBindings[action] = binding;
+        if (_hotkeySlotMap.TryGetValue(action, out var slot))
+        {
+            slot.Binding = binding;
+        }
+
+        ApplyHotkeysToService();
+        ScheduleSave();
+    }
+
+    public void SuspendHotkeys(bool suspended)
+    {
+        _hotkeyService?.SetSuspended(suspended);
+    }
+
+    public void ExecuteNudgeThreshold(double deltaDb)
+    {
+        double next = Math.Clamp(
+            Math.Round((_thresholdDb + deltaDb) * 2.0) / 2.0,
+            AppConfig.MinThresholdDb,
+            AppConfig.MaxThresholdDb);
+        ThresholdDb = next;
+    }
+
+    public void ExecuteCycleMicrophone()
+    {
+        RefreshDevices();
+        if (Devices.Count <= 1)
+        {
+            return;
+        }
+
+        // Prefer cycling concrete capture devices when available so we don't repeat the physical default twice.
+        var concreteDevices = Devices.Where(d => !d.IsSystemDefault).ToList();
+        var cyclePool = concreteDevices.Count >= 2 ? concreteDevices : Devices.ToList();
+
+        int currentIdx = -1;
+        if (!string.IsNullOrWhiteSpace(_preferredDeviceId))
+        {
+            currentIdx = cyclePool.FindIndex(d =>
+                string.Equals(d.Id, _preferredDeviceId, StringComparison.OrdinalIgnoreCase));
+        }
+        else if (SelectedDevice is { IsSystemDefault: true } defaultItem)
+        {
+            // Match the active default device's name against concrete devices so the first press switches away from it.
+            currentIdx = cyclePool.FindIndex(d =>
+                !d.IsSystemDefault &&
+                defaultItem.DisplayName.Contains(d.DisplayName, StringComparison.OrdinalIgnoreCase));
+        }
+
+        var nextDevice = cyclePool[(currentIdx + 1) % cyclePool.Count];
+        SelectedDevice = nextDevice;
+
+        SendWindowsNotification(
+            _loc["Notif_MicSwitchedTitle"],
+            nextDevice.DisplayName);
+    }
+
+    internal void HandleHotkeyAction(HotkeyAction action)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        switch (action)
+        {
+            case HotkeyAction.TogglePause:
+                ExecuteTogglePause();
+                break;
+            case HotkeyAction.ToggleMeterOverlay:
+                ExecuteToggleMeterOverlay();
+                break;
+            case HotkeyAction.ToggleEditMeterOverlay:
+                ExecuteEditMeterOverlay();
+                break;
+            case HotkeyAction.ToggleMuteAlertSound:
+                ExecuteToggleMuteNotification();
+                SendWindowsNotification(
+                    _loc["Notif_SoundToggleTitle"],
+                    SoundAlertEnabled ? _loc["Notif_SoundEnabledBody"] : _loc["Notif_SoundMutedBody"]);
+                break;
+            case HotkeyAction.ThresholdUp:
+                ExecuteNudgeThreshold(1.0);
+                break;
+            case HotkeyAction.ThresholdDown:
+                ExecuteNudgeThreshold(-1.0);
+                break;
+            case HotkeyAction.SwitchMicrophone:
+                ExecuteCycleMicrophone();
+                break;
+        }
+    }
+
+    private void InitializeHotkeySlots()
+    {
+        HotkeySlots.Clear();
+        _hotkeySlotMap.Clear();
+
+        var specs = new (HotkeyAction Action, string TitleKey, string DescKey)[]
+        {
+            (HotkeyAction.TogglePause, "Hotkey_TogglePause", "Hotkey_TogglePauseHint"),
+            (HotkeyAction.ToggleMeterOverlay, "Hotkey_ToggleOverlay", "Hotkey_ToggleOverlayHint"),
+            (HotkeyAction.ToggleEditMeterOverlay, "Hotkey_EditOverlay", "Hotkey_EditOverlayHint"),
+            (HotkeyAction.ToggleMuteAlertSound, "Hotkey_ToggleMute", "Hotkey_ToggleMuteHint"),
+            (HotkeyAction.ThresholdUp, "Hotkey_ThresholdUp", "Hotkey_ThresholdUpHint"),
+            (HotkeyAction.ThresholdDown, "Hotkey_ThresholdDown", "Hotkey_ThresholdDownHint"),
+            (HotkeyAction.SwitchMicrophone, "Hotkey_SwitchMic", "Hotkey_SwitchMicHint")
+        };
+
+        foreach (var (action, titleKey, descKey) in specs)
+        {
+            var slot = new HotkeySlotViewModel(action, titleKey, descKey, _loc, SetHotkey);
+            HotkeySlots.Add(slot);
+            _hotkeySlotMap[action] = slot;
+            _hotkeyBindings[action] = null;
+        }
+    }
+
+    private void ClearAllHotkeys()
+    {
+        foreach (HotkeyAction action in Enum.GetValues<HotkeyAction>())
+        {
+            _hotkeyBindings[action] = null;
+            if (_hotkeySlotMap.TryGetValue(action, out var slot))
+            {
+                slot.Binding = null;
+                slot.Status = HotkeyRegistrationStatus.None;
+            }
+        }
+
+        ApplyHotkeysToService();
+    }
+
+    private void ApplyHotkeysToService()
+    {
+        if (_hotkeyService is not null)
+        {
+            var statuses = _hotkeyService.ApplyBindings(_hotkeyBindings);
+            foreach (var kv in _hotkeySlotMap)
+            {
+                kv.Value.Status = statuses.TryGetValue(kv.Key, out var status)
+                    ? status
+                    : HotkeyRegistrationStatus.None;
+            }
+
+            return;
+        }
+
+        // Without a live OS hotkey service (e.g. unit tests), still detect internal duplicate conflicts.
+        var seen = new HashSet<HotkeyBinding>();
+        foreach (var kv in _hotkeySlotMap)
+        {
+            var binding = _hotkeyBindings.GetValueOrDefault(kv.Key);
+            if (binding is null)
+            {
+                kv.Value.Status = HotkeyRegistrationStatus.None;
+            }
+            else if (!seen.Add(binding))
+            {
+                kv.Value.Status = HotkeyRegistrationStatus.Conflict;
+            }
+            else
+            {
+                kv.Value.Status = HotkeyRegistrationStatus.Registered;
+            }
+        }
+    }
+
+    private void OnGlobalHotkeyPressed(object? sender, HotkeyAction action)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _uiInvoke(() => HandleHotkeyAction(action));
+    }
+
+    private void OnSystemAnimationChanged(object? sender, bool isEnabled)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _uiInvoke(() =>
+        {
+            if (_disposed || _systemAnimationsEnabled == isEnabled)
+            {
+                return;
+            }
+
+            _systemAnimationsEnabled = isEnabled;
+            UiMotion.SystemEnabled = isEnabled;
+            OnPropertyChanged(nameof(UiAnimationsEnabled));
+            OnPropertyChanged(nameof(CanToggleUiAnimations));
+            OnPropertyChanged(nameof(IsUiAnimationsBlockedBySystem));
+            OnPropertyChanged(nameof(UiAnimationsHint));
+        });
     }
 
     public void SetMeterOverlayState(bool visible, bool unlocked)
@@ -1696,7 +2096,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         }
 
         _isMeterOverlayVisible = visible;
-        _isMeterOverlayUnlocked = visible && unlocked;
+        _isMeterOverlayUnlocked = unlocked;
 
         if (changedVisible)
         {
@@ -1706,6 +2106,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         if (changedUnlocked || changedVisible)
         {
             OnPropertyChanged(nameof(IsMeterOverlayUnlocked));
+            OnPropertyChanged(nameof(AreMeterOverlayAppearanceControlsEnabled));
             OnPropertyChanged(nameof(EditMeterOverlayButtonLabel));
         }
 
@@ -1777,12 +2178,37 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             return;
         }
 
+        _updateResetTimer.Change(Timeout.Infinite, Timeout.Infinite);
+        var startedAt = DateTime.UtcNow;
+
         if (!isBackground)
         {
             _uiInvoke(() => UpdateStatus = UpdateCheckStatus.Checking);
         }
 
         var result = await _updateCheckService.CheckForUpdateAsync(cancellationToken).ConfigureAwait(false);
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (!isBackground && MinUpdateCheckDisplayMs > 0)
+        {
+            int elapsedMs = (int)(DateTime.UtcNow - startedAt).TotalMilliseconds;
+            int remainingMs = MinUpdateCheckDisplayMs - elapsedMs;
+            if (remainingMs > 0)
+            {
+                try
+                {
+                    await Task.Delay(remainingMs, cancellationToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    return;
+                }
+            }
+        }
+
         if (_disposed)
         {
             return;
@@ -1808,6 +2234,11 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             OnPropertyChanged(nameof(UpdateButtonLabel));
             OnPropertyChanged(nameof(UpdateHeaderTooltip));
 
+            if (!isBackground && result.Status is UpdateCheckStatus.UpToDate or UpdateCheckStatus.Failed)
+            {
+                _updateResetTimer.Change(UpdateStatusResetDelayMs, Timeout.Infinite);
+            }
+
             if (result.Status == UpdateCheckStatus.UpdateAvailable &&
                 !string.Equals(_notifiedUpdateVersion, result.LatestVersion, StringComparison.OrdinalIgnoreCase))
             {
@@ -1819,6 +2250,19 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                     () => _uiInvoke(() => OpenReleasePageRequested?.Invoke(this, url)));
             }
         });
+    }
+
+    private void ResetTransientUpdateStatus()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (_updateStatus is UpdateCheckStatus.UpToDate or UpdateCheckStatus.Failed)
+        {
+            UpdateStatus = UpdateCheckStatus.Idle;
+        }
     }
 
     private void ExecuteUpdateAction()
@@ -1844,6 +2288,15 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             return;
         }
 
+        var serializedHotkeys = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var kv in _hotkeyBindings)
+        {
+            if (kv.Value is not null)
+            {
+                serializedHotkeys[kv.Key.ToString()] = kv.Value.ToConfigString();
+            }
+        }
+
         _configService.Save(new AppConfig
         {
             DeviceId = _preferredDeviceId,
@@ -1854,9 +2307,11 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             NotificationVolume = _notificationVolume,
             CustomSoundPath = _customSoundPath,
             CooldownSeconds = _cooldownSeconds,
-            MinimizeToTray = _minimizeToTray,
+            CloseToTray = _closeToTray,
             StartMinimizedToTray = _startMinimizedToTray,
             WindowsNotificationsEnabled = _windowsNotificationsEnabled,
+            UiAnimationsEnabled = _uiAnimationsEnabled,
+            Hotkeys = serializedHotkeys,
             ScheduleEnabled = _scheduleEnabled,
             ScheduleStartTime = _scheduleStartTime,
             ScheduleEndTime = _scheduleEndTime,
@@ -1894,9 +2349,24 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _notificationVolume = config.NotificationVolume;
         _customSoundPath = config.CustomSoundPath;
         _cooldownSeconds = config.CooldownSeconds;
-        _minimizeToTray = config.MinimizeToTray;
+        _closeToTray = config.CloseToTray;
         _startMinimizedToTray = config.StartMinimizedToTray;
         _windowsNotificationsEnabled = config.WindowsNotificationsEnabled;
+        _uiAnimationsEnabled = config.UiAnimationsEnabled;
+        foreach (HotkeyAction action in Enum.GetValues<HotkeyAction>())
+        {
+            HotkeyBinding? parsed = null;
+            if (config.Hotkeys.TryGetValue(action.ToString(), out var rawChord))
+            {
+                HotkeyBinding.TryParse(rawChord, out parsed);
+            }
+
+            _hotkeyBindings[action] = parsed;
+            if (_hotkeySlotMap.TryGetValue(action, out var slot))
+            {
+                slot.Binding = parsed;
+            }
+        }
         _scheduleEnabled = config.ScheduleEnabled;
         _scheduleStartTime = config.ScheduleStartTime;
         _scheduleEndTime = config.ScheduleEndTime;
@@ -2098,7 +2568,15 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             }
 
             _errorKind = e.Kind;
+            _errorDetail = e.Detail;
+            if (e.Kind != AudioMonitorErrorKind.None)
+            {
+                IsMonitoring = _audioMonitor.IsMonitoring;
+            }
+
+            OnPropertyChanged(nameof(ErrorKind));
             OnPropertyChanged(nameof(HasDeviceError));
+            OnPropertyChanged(nameof(DeviceErrorMessage));
             OnPropertyChanged(nameof(MeterHeaderTitle));
             OnPropertyChanged(nameof(CurrentDbDisplay));
         });
@@ -2129,6 +2607,12 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             OnPropertyChanged(nameof(UpdateHeaderTooltip));
             OnPropertyChanged(nameof(PauseButtonLabel));
             OnPropertyChanged(nameof(MeterHeaderTitle));
+            OnPropertyChanged(nameof(DeviceErrorMessage));
+            OnPropertyChanged(nameof(UiAnimationsHint));
+            foreach (var slot in HotkeySlots)
+            {
+                slot.RefreshLocalization();
+            }
             OnPropertyChanged(nameof(CalibrationStepBadge));
             OnPropertyChanged(nameof(CalibrationHeading));
             OnPropertyChanged(nameof(CalibrationBody));
@@ -2159,6 +2643,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _calibrationTimer.Dispose();
         _resetConfirmTimer.Dispose();
         _scheduleTimer.Dispose();
+        _updateResetTimer.Dispose();
 
         _audioMonitor.LevelUpdated -= OnAudioLevelUpdated;
         _audioMonitor.LoudThresholdSustained -= OnLoudThresholdSustained;
@@ -2167,5 +2652,15 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _soundAlert.PlaybackFinished -= OnSoundPlaybackFinished;
         _soundAlert.PlaybackStateChanged -= OnSoundPlaybackStateChanged;
         _loc.LanguageChanged -= OnLanguageChanged;
+
+        if (_hotkeyService is not null)
+        {
+            _hotkeyService.HotkeyPressed -= OnGlobalHotkeyPressed;
+        }
+
+        if (_systemAnimationMonitor is not null)
+        {
+            _systemAnimationMonitor.SystemAnimationChanged -= OnSystemAnimationChanged;
+        }
     }
 }

@@ -6,23 +6,37 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Shapes;
 using Silencer.Models;
+using Silencer.Services;
 
 namespace Silencer.Controls;
 
 public partial class LevelMeterControl : UserControl
 {
-    private static readonly SolidColorBrush NormalFillBrush = Freeze(new SolidColorBrush(Color.FromRgb(0xED, 0xED, 0xED)));
-    private static readonly SolidColorBrush AlertFillBrush = Freeze(new SolidColorBrush(Color.FromRgb(0xE5, 0x48, 0x4D)));
-    private static readonly SolidColorBrush PausedFillBrush = Freeze(new SolidColorBrush(Color.FromRgb(0x4A, 0x4A, 0x4F)));
+    private static readonly Color NormalFillColor = Color.FromRgb(0xED, 0xED, 0xED);
+    private static readonly Color AlertFillColor = Color.FromRgb(0xE5, 0x48, 0x4D);
+    private static readonly Color PausedFillColor = Color.FromRgb(0x4A, 0x4A, 0x4F);
+    private static readonly Color ActiveDangerColor = Color.FromArgb(0x2E, 0xE5, 0x48, 0x4D);
+    private static readonly Color PausedDangerColor = Color.FromArgb(0x1E, 0x72, 0x72, 0x7A);
+    private static readonly Color ActiveMarkerColor = Color.FromRgb(0xE5, 0x48, 0x4D);
+    private static readonly Color PausedMarkerColor = Color.FromRgb(0x63, 0x63, 0x6B);
+    private static readonly Color ActiveTrackColor = Color.FromRgb(0x1B, 0x1B, 0x1F);
+    private static readonly Color PausedTrackColor = Color.FromRgb(0x15, 0x15, 0x18);
+
     private static readonly SolidColorBrush TickPillBrush = Freeze(new SolidColorBrush(Color.FromArgb(0x78, 0x7A, 0x7A, 0x84)));
     private static readonly SolidColorBrush ScaleLabelBrush = Freeze(new SolidColorBrush(Color.FromRgb(0x88, 0x88, 0x90)));
 
-    private static readonly Duration BadgeFadeIn = new(TimeSpan.FromMilliseconds(130));
-    private static readonly Duration BadgeFadeOut = new(TimeSpan.FromMilliseconds(170));
+    private readonly SolidColorBrush _levelFillBrush = new(NormalFillColor);
+    private readonly SolidColorBrush _dangerZoneBrush = new(ActiveDangerColor);
+    private readonly SolidColorBrush _markerBrush = new(ActiveMarkerColor);
+    private readonly SolidColorBrush _trackBrush = new(ActiveTrackColor);
 
+    private Color _lastFillColor = NormalFillColor;
+    private bool? _lastPausedVisualState;
     private bool _isDraggingThreshold;
     private bool _isPickerHovered;
     private double _currentBarHeight = 14.0;
+
+    internal bool IsPauseBadgeVisible => IsCompactResizable && IsPaused;
 
     public static readonly DependencyProperty LevelDbProperty = DependencyProperty.Register(
         nameof(LevelDb),
@@ -78,6 +92,14 @@ public partial class LevelMeterControl : UserControl
     public LevelMeterControl()
     {
         InitializeComponent();
+
+        LevelFillBar.Background = _levelFillBrush;
+        ThresholdDangerZone.Background = _dangerZoneBrush;
+        TrackBorder.Background = _trackBrush;
+        TopThresholdArrow.Fill = _markerBrush;
+        ThresholdLine.Background = _markerBrush;
+        BottomThresholdArrow.Fill = _markerBrush;
+
         SizeChanged += (_, _) =>
         {
             ApplyLayoutOptions();
@@ -274,16 +296,23 @@ public partial class LevelMeterControl : UserControl
 
         double markerX = Math.Clamp(width * thresholdNorm, 1.0, width - 1.0);
 
-        // Subtle red tint from threshold line to 0 dBFS
+        // Subtle red tint from threshold line to 0 dBFS (desaturated when paused)
         ThresholdDangerZone.Width = Math.Max(0.0, width - markerX);
-        ThresholdDangerZone.Opacity = IsPaused ? 0.35 : 1.0;
 
         LevelFillBar.Width = IsPaused ? 0 : width * levelNorm;
-        LevelFillBar.Background = IsPaused
-            ? PausedFillBrush
+
+        Color targetFillColor = IsPaused
+            ? PausedFillColor
             : IsAboveThreshold
-                ? AlertFillBrush
-                : NormalFillBrush;
+                ? AlertFillColor
+                : NormalFillColor;
+        if (targetFillColor != _lastFillColor)
+        {
+            _lastFillColor = targetFillColor;
+            AnimateBrushColor(_levelFillBrush, targetFillColor, 140);
+        }
+
+        UpdatePausedStateVisuals(barHeight);
 
         SustainProgressBar.Width = IsPaused ? 0 : width * sustainNorm;
 
@@ -292,6 +321,92 @@ public partial class LevelMeterControl : UserControl
 
         PickerValueText.Text = string.Format(CultureInfo.InvariantCulture, "{0:0.#} dBFS", ThresholdDb);
         PositionBadge();
+    }
+
+    private void UpdatePausedStateVisuals(double barHeight)
+    {
+        bool paused = IsPaused;
+        bool showPauseBadge = IsCompactResizable && paused;
+
+        // Scale the pause icon cleanly for both compact (barHeight ~10-14) and expanded (barHeight ~18-26) overlays
+        double iconH = Math.Clamp(Math.Round(barHeight * 0.72), 8.0, 16.0);
+        double barW = Math.Clamp(Math.Round(iconH * 0.28, 1), 2.4, 4.0);
+        double gap = Math.Clamp(Math.Round(iconH * 0.28, 1), 2.4, 4.0);
+
+        PauseBarLeft.Width = barW;
+        PauseBarLeft.Height = iconH;
+        PauseBarLeft.CornerRadius = new CornerRadius(barW / 2.0);
+        PauseBarLeft.Margin = new Thickness(0, 0, gap, 0);
+
+        PauseBarRight.Width = barW;
+        PauseBarRight.Height = iconH;
+        PauseBarRight.CornerRadius = new CornerRadius(barW / 2.0);
+
+        bool stateChanged = _lastPausedVisualState != paused;
+        if (stateChanged)
+        {
+            _lastPausedVisualState = paused;
+            bool animate = IsLoaded && UiMotion.IsEnabled;
+
+            AnimateBrushColor(_dangerZoneBrush, paused ? PausedDangerColor : ActiveDangerColor, animate ? 180 : 0);
+            AnimateBrushColor(_markerBrush, paused ? PausedMarkerColor : ActiveMarkerColor, animate ? 180 : 0);
+            AnimateBrushColor(_trackBrush, paused ? PausedTrackColor : ActiveTrackColor, animate ? 180 : 0);
+
+            double targetZoneOpacity = paused ? 0.55 : 1.0;
+            double targetTicksOpacity = paused ? 0.45 : 1.0;
+            if (animate)
+            {
+                var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+                ThresholdDangerZone.BeginAnimation(OpacityProperty, new DoubleAnimation(targetZoneOpacity, TimeSpan.FromMilliseconds(180)) { EasingFunction = ease });
+                TicksCanvas.BeginAnimation(OpacityProperty, new DoubleAnimation(targetTicksOpacity, TimeSpan.FromMilliseconds(180)) { EasingFunction = ease });
+                ScaleLabelsCanvas.BeginAnimation(OpacityProperty, new DoubleAnimation(paused ? 0.55 : 1.0, TimeSpan.FromMilliseconds(180)) { EasingFunction = ease });
+            }
+            else
+            {
+                ThresholdDangerZone.BeginAnimation(OpacityProperty, null);
+                ThresholdDangerZone.Opacity = targetZoneOpacity;
+                TicksCanvas.BeginAnimation(OpacityProperty, null);
+                TicksCanvas.Opacity = targetTicksOpacity;
+                ScaleLabelsCanvas.BeginAnimation(OpacityProperty, null);
+                ScaleLabelsCanvas.Opacity = paused ? 0.55 : 1.0;
+            }
+        }
+
+        double targetBadgeOpacity = showPauseBadge ? 1.0 : 0.0;
+        if (IsLoaded && UiMotion.IsEnabled)
+        {
+            if (Math.Abs(PauseOverlayBadge.Opacity - targetBadgeOpacity) > 0.01)
+            {
+                PauseOverlayBadge.BeginAnimation(OpacityProperty, new DoubleAnimation
+                {
+                    To = targetBadgeOpacity,
+                    Duration = TimeSpan.FromMilliseconds(showPauseBadge ? 170 : 130),
+                    EasingFunction = new CubicEase { EasingMode = showPauseBadge ? EasingMode.EaseOut : EasingMode.EaseIn }
+                });
+            }
+        }
+        else
+        {
+            PauseOverlayBadge.BeginAnimation(OpacityProperty, null);
+            PauseOverlayBadge.Opacity = targetBadgeOpacity;
+        }
+    }
+
+    private void AnimateBrushColor(SolidColorBrush brush, Color target, double durationMs)
+    {
+        if (durationMs <= 0 || !IsLoaded || !UiMotion.IsEnabled)
+        {
+            brush.BeginAnimation(SolidColorBrush.ColorProperty, null);
+            brush.Color = target;
+            return;
+        }
+
+        brush.BeginAnimation(SolidColorBrush.ColorProperty, new ColorAnimation
+        {
+            To = target,
+            Duration = TimeSpan.FromMilliseconds(durationMs),
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+        });
     }
 
     private void PositionBadge()
@@ -333,13 +448,36 @@ public partial class LevelMeterControl : UserControl
     private void UpdateBadgeVisibility()
     {
         bool show = _isPickerHovered || _isDraggingThreshold;
-        var anim = new DoubleAnimation
+        double targetScale = _isDraggingThreshold ? 1.18 : _isPickerHovered ? 1.10 : 1.0;
+
+        if (UiMotion.IsEnabled)
         {
-            To = show ? 1.0 : 0.0,
-            Duration = show ? BadgeFadeIn : BadgeFadeOut,
-            EasingFunction = new CubicEase { EasingMode = show ? EasingMode.EaseOut : EasingMode.EaseIn }
-        };
-        PickerValueBadge.BeginAnimation(OpacityProperty, anim);
+            var anim = new DoubleAnimation
+            {
+                To = show ? 1.0 : 0.0,
+                Duration = TimeSpan.FromMilliseconds(show ? 130 : 170),
+                EasingFunction = new CubicEase { EasingMode = show ? EasingMode.EaseOut : EasingMode.EaseIn }
+            };
+            PickerValueBadge.BeginAnimation(OpacityProperty, anim);
+
+            var scaleAnim = new DoubleAnimation
+            {
+                To = targetScale,
+                Duration = TimeSpan.FromMilliseconds(140),
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+            };
+            ThresholdPickerScale.BeginAnimation(ScaleTransform.ScaleXProperty, scaleAnim);
+            ThresholdPickerScale.BeginAnimation(ScaleTransform.ScaleYProperty, scaleAnim);
+        }
+        else
+        {
+            PickerValueBadge.BeginAnimation(OpacityProperty, null);
+            PickerValueBadge.Opacity = show ? 1.0 : 0.0;
+            ThresholdPickerScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+            ThresholdPickerScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+            ThresholdPickerScale.ScaleX = targetScale;
+            ThresholdPickerScale.ScaleY = targetScale;
+        }
     }
 
     private void OnMeterMouseDown(object sender, MouseButtonEventArgs e)

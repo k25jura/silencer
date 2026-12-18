@@ -133,45 +133,55 @@ public partial class OverlayWindow : Window
 
         Topmost = true;
 
-        // Smooth fade-in from current animated opacity (From = null enables seamless retrigger handoff)
-        var rootFadeIn = new DoubleAnimation
-        {
-            To = 1.0,
-            Duration = RootFadeInDuration,
-            EasingFunction = new QuinticEase { EasingMode = EasingMode.EaseOut }
-        };
-        RootGrid.BeginAnimation(OpacityProperty, rootFadeIn);
-
         double targetGlow = ActiveGlowIntensity;
-        var glowFadeIn = new DoubleAnimation
+        if (UiMotion.IsEnabled)
         {
-            To = targetGlow,
-            Duration = GlowFadeInDuration,
-            EasingFunction = new SineEase { EasingMode = EasingMode.EaseOut }
-        };
-
-        // Defer breathing pulse until glow fade-in completes so it never fights the entrance curve
-        if (options.PulseEnabled && targetGlow > 0.01)
-        {
-            glowFadeIn.Completed += (_, _) =>
+            // Smooth fade-in from current animated opacity (From = null enables seamless retrigger handoff)
+            var rootFadeIn = new DoubleAnimation
             {
-                if (!_isClosing && !_isFadingOut && generation == _displayGeneration && IsVisible)
-                {
-                    StartBreathingPulse(targetGlow);
-                }
+                To = 1.0,
+                Duration = RootFadeInDuration,
+                EasingFunction = new QuinticEase { EasingMode = EasingMode.EaseOut }
             };
+            RootGrid.BeginAnimation(OpacityProperty, rootFadeIn);
+
+            var glowFadeIn = new DoubleAnimation
+            {
+                To = targetGlow,
+                Duration = GlowFadeInDuration,
+                EasingFunction = new SineEase { EasingMode = EasingMode.EaseOut }
+            };
+
+            // Defer breathing pulse until glow fade-in completes so it never fights the entrance curve
+            if (options.PulseEnabled && targetGlow > 0.01)
+            {
+                glowFadeIn.Completed += (_, _) =>
+                {
+                    if (!_isClosing && !_isFadingOut && generation == _displayGeneration && IsVisible && UiMotion.IsEnabled)
+                    {
+                        StartBreathingPulse(targetGlow);
+                    }
+                };
+            }
+
+            VignetteLayer.BeginAnimation(OpacityProperty, glowFadeIn);
+
+            // Smoothly return icon opacity to 1.0 before any pulse cycle starts
+            var iconReset = new DoubleAnimation
+            {
+                To = 1.0,
+                Duration = RootFadeInDuration,
+                EasingFunction = new SineEase { EasingMode = EasingMode.EaseOut }
+            };
+            WarningIcon.BeginAnimation(OpacityProperty, iconReset);
         }
-
-        VignetteLayer.BeginAnimation(OpacityProperty, glowFadeIn);
-
-        // Smoothly return icon opacity to 1.0 before any pulse cycle starts
-        var iconReset = new DoubleAnimation
+        else
         {
-            To = 1.0,
-            Duration = RootFadeInDuration,
-            EasingFunction = new SineEase { EasingMode = EasingMode.EaseOut }
-        };
-        WarningIcon.BeginAnimation(OpacityProperty, iconReset);
+            StopAllAnimations();
+            RootGrid.Opacity = 1.0;
+            VignetteLayer.Opacity = targetGlow;
+            WarningIcon.Opacity = 1.0;
+        }
 
         _holdTimer.Start();
 

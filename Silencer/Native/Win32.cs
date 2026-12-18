@@ -4,12 +4,22 @@ namespace Silencer.Native;
 
 public static class Win32
 {
+    public const int GWL_STYLE = -16;
     public const int GWL_EXSTYLE = -20;
+
+    public const int WS_CAPTION = 0x00C00000;
+    public const int WS_SYSMENU = 0x00080000;
+    public const int WS_MINIMIZEBOX = 0x00020000;
 
     public const int WS_EX_TRANSPARENT = 0x00000020;
     public const int WS_EX_TOOLWINDOW = 0x00000080;
     public const int WS_EX_LAYERED = 0x00080000;
     public const int WS_EX_NOACTIVATE = 0x08000000;
+
+    public const int WM_ERASEBKGND = 0x0014;
+    public const int WM_NCCALCSIZE = 0x0083;
+    public const int WM_HOTKEY = 0x0312;
+    public const uint MOD_NOREPEAT = 0x4000;
 
     public const uint MF_STRING = 0x00000000;
     public const uint MF_SEPARATOR = 0x00000800;
@@ -38,6 +48,28 @@ public static class Win32
         public int X;
         public int Y;
     }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct RECT
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
+
+    [DllImport("user32.dll")]
+    public static extern int FillRect(IntPtr hDC, ref RECT lprc, IntPtr hbr);
+
+    [DllImport("gdi32.dll")]
+    public static extern int GetClipBox(IntPtr hdc, out RECT lprc);
+
+    [DllImport("gdi32.dll", SetLastError = true)]
+    public static extern IntPtr CreateSolidBrush(int crColor);
+
+    [DllImport("gdi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool DeleteObject(IntPtr hObject);
 
     [DllImport("user32.dll", EntryPoint = "GetWindowLong", SetLastError = true)]
     private static extern int GetWindowLong32(IntPtr hWnd, int nIndex);
@@ -97,6 +129,14 @@ public static class Win32
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool GetCursorPos(out POINT lpPoint);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool UnregisterHotKey(IntPtr hWnd, int id);
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(
@@ -257,5 +297,30 @@ public static class Win32
         {
             // Ignore on older Windows builds that do not support these DWM attributes.
         }
+    }
+
+    public static bool PaintClippedEraseBackground(IntPtr hdc, IntPtr hBrush, bool allowFullClientErase)
+    {
+        if (hdc == IntPtr.Zero || hBrush == IntPtr.Zero)
+        {
+            return false;
+        }
+
+        int regionType = GetClipBox(hdc, out var clipRect);
+        if (regionType <= 1) // ERROR (0) or NULLREGION (1) -> nothing to erase
+        {
+            return true;
+        }
+
+        // Once the window is live, never GDI-erase existing client content starting at y=0,
+        // because WPF renders asynchronously via Direct3D and overwriting existing pixels causes flicker.
+        // Only fill newly exposed bottom strips (clipRect.Top > 0) while growing vertically.
+        if (!allowFullClientErase && clipRect.Top <= 0)
+        {
+            return true;
+        }
+
+        _ = FillRect(hdc, ref clipRect, hBrush);
+        return true;
     }
 }

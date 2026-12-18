@@ -6,6 +6,7 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using Silencer.Models;
 using Silencer.Native;
+using Silencer.Services;
 using Silencer.ViewModels;
 using WinForms = System.Windows.Forms;
 
@@ -17,12 +18,11 @@ public partial class MeterOverlayWindow : Window
     public const double ChromeSide = 8.0;
     public const double ChromeBottom = 8.0;
 
-    private static readonly Duration ChromeFadeDuration = new(TimeSpan.FromMilliseconds(150));
-
     private readonly MainViewModel _viewModel;
     private bool _isUnlocked;
     private bool _isClosing;
     private bool _suppressDeactivateLock;
+    private int _visibilityGeneration;
 
     // Corner resize tracking in screen DIPs
     private Point _resizeStartCursorDip;
@@ -31,6 +31,7 @@ public partial class MeterOverlayWindow : Window
     public event EventHandler? OpenSettingsRequested;
     public event EventHandler? ClosedByUserRequested;
     public event EventHandler<bool>? LockStateChanged;
+    public event EventHandler? DeactivatedLocked;
 
     public MeterOverlayWindow(MainViewModel viewModel)
     {
@@ -57,6 +58,7 @@ public partial class MeterOverlayWindow : Window
             return;
         }
 
+        _visibilityGeneration++;
         RefreshAppearance();
         ApplyStoredOrDefaultBounds();
 
@@ -64,8 +66,11 @@ public partial class MeterOverlayWindow : Window
         try
         {
             ShowActivated = startUnlocked;
-            if (!IsVisible)
+            bool wasVisible = IsVisible;
+            if (!wasVisible)
             {
+                RootGrid.BeginAnimation(OpacityProperty, null);
+                RootGrid.Opacity = UiMotion.IsEnabled ? 0.0 : 1.0;
                 Show();
                 // Re-apply after Show once PresentationSource DPI is available
                 ApplyStoredOrDefaultBounds();
@@ -73,6 +78,22 @@ public partial class MeterOverlayWindow : Window
 
             Topmost = true;
             SetUnlocked(startUnlocked);
+
+            if (UiMotion.IsEnabled)
+            {
+                var fadeIn = new DoubleAnimation
+                {
+                    To = 1.0,
+                    Duration = UiMotion.Duration(180),
+                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+                };
+                RootGrid.BeginAnimation(OpacityProperty, fadeIn);
+            }
+            else
+            {
+                RootGrid.BeginAnimation(OpacityProperty, null);
+                RootGrid.Opacity = 1.0;
+            }
         }
         finally
         {
@@ -87,11 +108,35 @@ public partial class MeterOverlayWindow : Window
             return;
         }
 
+        int gen = ++_visibilityGeneration;
         SetUnlocked(false);
-        if (IsVisible)
+        if (!IsVisible)
         {
-            Hide();
+            return;
         }
+
+        if (!UiMotion.IsEnabled)
+        {
+            RootGrid.BeginAnimation(OpacityProperty, null);
+            RootGrid.Opacity = 0.0;
+            Hide();
+            return;
+        }
+
+        var fadeOut = new DoubleAnimation
+        {
+            To = 0.0,
+            Duration = UiMotion.Duration(140),
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn }
+        };
+        fadeOut.Completed += (_, _) =>
+        {
+            if (!_isClosing && gen == _visibilityGeneration && IsVisible)
+            {
+                Hide();
+            }
+        };
+        RootGrid.BeginAnimation(OpacityProperty, fadeOut);
     }
 
     public void SetUnlocked(bool unlocked)
@@ -109,14 +154,24 @@ public partial class MeterOverlayWindow : Window
         EditChromeLayer.IsHitTestVisible = unlocked;
         EditToolbar.IsHitTestVisible = unlocked;
 
-        var fade = new DoubleAnimation
+        if (UiMotion.IsEnabled)
         {
-            To = unlocked ? 1.0 : 0.0,
-            Duration = ChromeFadeDuration,
-            EasingFunction = new CubicEase { EasingMode = unlocked ? EasingMode.EaseOut : EasingMode.EaseIn }
-        };
-        EditChromeLayer.BeginAnimation(OpacityProperty, fade);
-        EditToolbar.BeginAnimation(OpacityProperty, fade);
+            var fade = new DoubleAnimation
+            {
+                To = unlocked ? 1.0 : 0.0,
+                Duration = UiMotion.Duration(150),
+                EasingFunction = new CubicEase { EasingMode = unlocked ? EasingMode.EaseOut : EasingMode.EaseIn }
+            };
+            EditChromeLayer.BeginAnimation(OpacityProperty, fade);
+            EditToolbar.BeginAnimation(OpacityProperty, fade);
+        }
+        else
+        {
+            EditChromeLayer.BeginAnimation(OpacityProperty, null);
+            EditToolbar.BeginAnimation(OpacityProperty, null);
+            EditChromeLayer.Opacity = unlocked ? 1.0 : 0.0;
+            EditToolbar.Opacity = unlocked ? 1.0 : 0.0;
+        }
 
         if (unlocked && IsVisible)
         {
@@ -413,6 +468,7 @@ public partial class MeterOverlayWindow : Window
     {
         if (_isUnlocked && !_suppressDeactivateLock && !_isClosing && IsVisible)
         {
+            DeactivatedLocked?.Invoke(this, EventArgs.Empty);
             SetUnlocked(false);
         }
     }

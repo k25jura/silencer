@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO;
 using Silencer.Models;
 using Silencer.Services;
@@ -33,6 +34,9 @@ public sealed class MainViewModelTests : IDisposable
         public string? LastStartedDeviceId { get; private set; }
         public int StartCalls { get; private set; }
         public int StopCalls { get; private set; }
+        public HashSet<string?> FailingDeviceIds { get; } = [];
+        public AudioMonitorErrorKind FailureKind { get; set; } = AudioMonitorErrorKind.OpenFailed;
+        public string? FailureDetail { get; set; } = "0x88890008";
 
         public List<AudioDeviceItem> Devices { get; } =
         [
@@ -63,9 +67,17 @@ public sealed class MainViewModelTests : IDisposable
 
         public void Start(string? deviceId)
         {
-            IsMonitoring = true;
             LastStartedDeviceId = deviceId;
             StartCalls++;
+            if (FailingDeviceIds.Contains(deviceId))
+            {
+                IsMonitoring = false;
+                MonitorError?.Invoke(this, new AudioMonitorErrorEventArgs(FailureKind, FailureDetail));
+                return;
+            }
+
+            IsMonitoring = true;
+            MonitorError?.Invoke(this, new AudioMonitorErrorEventArgs(AudioMonitorErrorKind.None));
         }
 
         public void Stop()
@@ -79,7 +91,7 @@ public sealed class MainViewModelTests : IDisposable
             LastStartedDeviceId = deviceId;
             if (IsMonitoring)
             {
-                StartCalls++;
+                Start(deviceId);
             }
         }
 
@@ -135,6 +147,70 @@ public sealed class MainViewModelTests : IDisposable
         public void SyncExecutablePathIfEnabled() { }
     }
 
+    private sealed class FakeShortcutService : IShortcutService
+    {
+        public bool Desktop { get; set; }
+        public bool StartMenu { get; set; }
+        public int SyncCalls { get; private set; }
+        public bool HasDesktopShortcut() => Desktop;
+        public bool HasStartMenuShortcut() => StartMenu;
+        public bool SetDesktopShortcut(bool enabled) { Desktop = enabled; return true; }
+        public bool SetStartMenuShortcut(bool enabled) { StartMenu = enabled; return true; }
+        public void SyncExistingShortcuts() => SyncCalls++;
+    }
+
+    private sealed class FakeSystemAnimationMonitor(bool initial) : ISystemAnimationMonitor
+    {
+        private bool _enabled = initial;
+        public bool IsSystemAnimationEnabled => _enabled;
+        public event EventHandler<bool>? SystemAnimationChanged;
+
+        public void SetSystemEnabled(bool enabled)
+        {
+            _enabled = enabled;
+            SystemAnimationChanged?.Invoke(this, enabled);
+        }
+
+        public void Dispose() { }
+    }
+
+    private sealed class FakeHotkeyService : IHotkeyService
+    {
+        public bool IsSuspended { get; private set; }
+        public Dictionary<HotkeyAction, HotkeyBinding?> LastApplied { get; } = [];
+        public event EventHandler<HotkeyAction>? HotkeyPressed;
+
+        public IReadOnlyDictionary<HotkeyAction, HotkeyRegistrationStatus> ApplyBindings(
+            IReadOnlyDictionary<HotkeyAction, HotkeyBinding?> bindings)
+        {
+            LastApplied.Clear();
+            var result = new Dictionary<HotkeyAction, HotkeyRegistrationStatus>();
+            var seen = new HashSet<HotkeyBinding>();
+            foreach (var kv in bindings)
+            {
+                LastApplied[kv.Key] = kv.Value;
+                if (kv.Value is null)
+                {
+                    result[kv.Key] = HotkeyRegistrationStatus.None;
+                }
+                else if (!seen.Add(kv.Value))
+                {
+                    result[kv.Key] = HotkeyRegistrationStatus.Conflict;
+                }
+                else
+                {
+                    result[kv.Key] = HotkeyRegistrationStatus.Registered;
+                }
+            }
+
+            return result;
+        }
+
+        public void SetSuspended(bool suspended) => IsSuspended = suspended;
+        public void Trigger(HotkeyAction action) => HotkeyPressed?.Invoke(this, action);
+        public void Dispose() { }
+    }
+
     [Fact]
     public void Initialization_LoadsSavedConfigAndStartsMonitoring()
     {
@@ -146,7 +222,7 @@ public sealed class MainViewModelTests : IDisposable
             SustainDurationMs = 350,
             CooldownSeconds = 4.0,
             SoundAlertEnabled = false,
-            MinimizeToTray = false,
+            CloseToTray = false,
             Language = "uk"
         });
 
@@ -162,7 +238,7 @@ public sealed class MainViewModelTests : IDisposable
         Assert.Equal(350, vm.SustainDurationMs);
         Assert.Equal(4.0, vm.CooldownSeconds);
         Assert.False(vm.SoundAlertEnabled);
-        Assert.False(vm.MinimizeToTray);
+        Assert.False(vm.CloseToTray);
         Assert.Equal("mic-b", vm.SelectedDevice?.Id);
         Assert.True(vm.IsMonitoring);
         Assert.Equal("mic-b", monitor.LastStartedDeviceId);
@@ -442,7 +518,7 @@ public sealed class MainViewModelTests : IDisposable
     public async Task WindowsNotifications_NotifyOnToggleScheduleAndUpdate_AndRespectToggleOff()
     {
         var currentTime = new TimeSpan(21, 55, 0);
-        var configService = new ConfigService(_configPath);
+        var configService = new ConfigService(_configPath, () => new CultureInfo("en-US"));
         var monitor = new FakeAudioMonitor();
         var notifications = new RecordingNotificationService();
         using var sound = new SoundAlertService(() => TimeSpan.Zero, new CountingSoundBackend());
@@ -619,5 +695,221 @@ public sealed class MainViewModelTests : IDisposable
         Assert.Equal(100, vm.MeterOverlayOpacityPercent);
         Assert.Equal(0, vm.MeterOverlayBackgroundOpacityPercent);
         Assert.True(vm.StartMinimizedToTray);
+    }
+
+    [Fact]
+    public void AudioCaptureError_SurfacesActionableErrorInsteadOfPaused_AndRecoversOnDeviceSwitch()
+    {
+        var configService = new ConfigService(_configPath, () => new CultureInfo("en-US"));
+        var monitor = new FakeAudioMonitor();
+        monitor.FailingDeviceIds.Add(null); // Default mic fails with 0x88890008
+        using var sound = new SoundAlertService(() => TimeSpan.Zero, new CountingSoundBackend());
+        var loc = new LocalizationService("en");
+
+        using var vm = new MainViewModel(monitor, sound, configService, loc, a => a(), new FakeStartupService());
+
+        Assert.False(vm.IsMonitoring);
+        Assert.True(vm.HasDeviceError);
+        Assert.Equal(loc["Meter_MicError"], vm.MeterHeaderTitle);
+        Assert.Contains("16-bit", vm.DeviceErrorMessage, StringComparison.OrdinalIgnoreCase);
+
+        // Switching from a broken mic to a working mic auto-recovers
+        vm.SelectedDevice = vm.Devices.First(d => d.Id == "mic-b");
+        Assert.True(vm.IsMonitoring);
+        Assert.False(vm.HasDeviceError);
+        Assert.Equal(loc["Meter_Monitoring"], vm.MeterHeaderTitle);
+
+        // Switching back to a broken mic syncs IsMonitoring to false immediately
+        monitor.FailingDeviceIds.Add("mic-a");
+        vm.SelectedDevice = vm.Devices.First(d => d.Id == "mic-a");
+        Assert.False(vm.IsMonitoring);
+        Assert.True(vm.HasDeviceError);
+
+        // Explicit StopMonitoring clears error state back to paused
+        vm.StopMonitoring();
+        Assert.False(vm.HasDeviceError);
+        Assert.Equal(loc["Meter_Paused"], vm.MeterHeaderTitle);
+    }
+
+    [Fact]
+    public void GlobalHotkeys_ExecuteAllActionsAndDetectConflicts()
+    {
+        var configService = new ConfigService(_configPath);
+        var monitor = new FakeAudioMonitor();
+        var hotkeys = new FakeHotkeyService();
+        var notifications = new RecordingNotificationService();
+        using var sound = new SoundAlertService(() => TimeSpan.Zero, new CountingSoundBackend());
+        var loc = new LocalizationService("en");
+
+        using var vm = new MainViewModel(
+            monitor,
+            sound,
+            configService,
+            loc,
+            a => a(),
+            new FakeStartupService(),
+            notificationService: notifications,
+            isAppFocusedProvider: () => false,
+            hotkeyService: hotkeys);
+
+        Assert.Equal(7, vm.HotkeySlots.Count);
+
+        HotkeyBinding.TryParse("Ctrl+Shift+M", out var chordA);
+        vm.SetHotkey(HotkeyAction.TogglePause, chordA);
+        vm.SetHotkey(HotkeyAction.ToggleMuteAlertSound, chordA); // Duplicate conflict
+
+        Assert.Equal(HotkeyRegistrationStatus.Registered, vm.HotkeySlots.First(s => s.Action == HotkeyAction.TogglePause).Status);
+        Assert.Equal(HotkeyRegistrationStatus.Conflict, vm.HotkeySlots.First(s => s.Action == HotkeyAction.ToggleMuteAlertSound).Status);
+
+        // Trigger threshold up/down nudges
+        double initialThreshold = vm.ThresholdDb;
+        hotkeys.Trigger(HotkeyAction.ThresholdUp);
+        Assert.Equal(initialThreshold + 1.0, vm.ThresholdDb);
+        hotkeys.Trigger(HotkeyAction.ThresholdDown);
+        Assert.Equal(initialThreshold, vm.ThresholdDb);
+
+        // Trigger mute alert sound
+        Assert.True(vm.SoundAlertEnabled);
+        hotkeys.Trigger(HotkeyAction.ToggleMuteAlertSound);
+        Assert.False(vm.SoundAlertEnabled);
+
+        // Trigger pause toggle
+        Assert.True(vm.IsMonitoring);
+        hotkeys.Trigger(HotkeyAction.TogglePause);
+        Assert.False(vm.IsMonitoring);
+
+        // Trigger cycle microphone (starts on System Default (Mic A) -> switches to Mic B -> cycles to Mic A)
+        hotkeys.Trigger(HotkeyAction.SwitchMicrophone);
+        Assert.Equal("mic-b", vm.SelectedDevice?.Id);
+        hotkeys.Trigger(HotkeyAction.SwitchMicrophone);
+        Assert.Equal("mic-a", vm.SelectedDevice?.Id);
+
+        // Suspend / resume
+        vm.SuspendHotkeys(true);
+        Assert.True(hotkeys.IsSuspended);
+        vm.SuspendHotkeys(false);
+        Assert.False(hotkeys.IsSuspended);
+    }
+
+    [Fact]
+    public void UiAnimations_AutoDisablesAndAutoReenablesWithWindowsSystemSetting()
+    {
+        var configService = new ConfigService(_configPath);
+        var monitor = new FakeAudioMonitor();
+        var sysAnim = new FakeSystemAnimationMonitor(initial: true);
+        using var sound = new SoundAlertService(() => TimeSpan.Zero, new CountingSoundBackend());
+        var loc = new LocalizationService("en");
+
+        using var vm = new MainViewModel(
+            monitor,
+            sound,
+            configService,
+            loc,
+            a => a(),
+            new FakeStartupService(),
+            systemAnimationMonitor: sysAnim);
+
+        Assert.True(vm.UiAnimationsEnabled);
+        Assert.True(vm.CanToggleUiAnimations);
+        Assert.True(UiMotion.IsEnabled);
+
+        // Windows turns animations off -> auto-disables
+        sysAnim.SetSystemEnabled(false);
+        Assert.False(vm.UiAnimationsEnabled);
+        Assert.False(vm.CanToggleUiAnimations);
+        Assert.False(UiMotion.IsEnabled);
+
+        // Windows turns animations back on -> auto-re-enables because user didn't manually disable it
+        sysAnim.SetSystemEnabled(true);
+        Assert.True(vm.UiAnimationsEnabled);
+        Assert.True(vm.CanToggleUiAnimations);
+        Assert.True(UiMotion.IsEnabled);
+
+        // User manually disables -> stays off even if Windows toggles off and back on
+        vm.UiAnimationsEnabled = false;
+        Assert.False(UiMotion.IsEnabled);
+        sysAnim.SetSystemEnabled(false);
+        sysAnim.SetSystemEnabled(true);
+        Assert.False(vm.UiAnimationsEnabled);
+        Assert.False(UiMotion.IsEnabled);
+
+        // Restore static UiMotion for subsequent tests
+        vm.UiAnimationsEnabled = true;
+    }
+
+    [Fact]
+    public void ShortcutsAndEditOverlayDeactivateGuard_WorkCleanly()
+    {
+        var configService = new ConfigService(_configPath);
+        var monitor = new FakeAudioMonitor();
+        var shortcuts = new FakeShortcutService();
+        using var sound = new SoundAlertService(() => TimeSpan.Zero, new CountingSoundBackend());
+        var loc = new LocalizationService("en");
+
+        using var vm = new MainViewModel(
+            monitor,
+            sound,
+            configService,
+            loc,
+            a => a(),
+            new FakeStartupService(),
+            shortcutService: shortcuts);
+
+        Assert.Equal(1, shortcuts.SyncCalls);
+        vm.HasDesktopShortcut = true;
+        vm.HasStartMenuShortcut = true;
+        Assert.True(shortcuts.Desktop);
+        Assert.True(shortcuts.StartMenu);
+
+        // Deactivate-lock guard prevents immediate re-unlock when clicking "Lock overlay" in MainWindow
+        int showCount = 0;
+        int lockCount = 0;
+        vm.MeterOverlayShowRequested += (_, _) => showCount++;
+        vm.MeterOverlayLockRequested += (_, _) => lockCount++;
+
+        vm.SetMeterOverlayState(visible: true, unlocked: false);
+        vm.NotifyMeterOverlayDeactivatedLock();
+        vm.ExecuteEditMeterOverlay();
+        Assert.Equal(0, showCount);
+        Assert.Equal(1, lockCount);
+
+        // Temporary edit-preview when overlay toggle is OFF keeps IsMeterOverlayVisible false
+        // while enabling appearance sliders and switching button label to Lock overlay.
+        vm.SetMeterOverlayState(visible: false, unlocked: false);
+        Assert.False(vm.AreMeterOverlayAppearanceControlsEnabled);
+
+        vm.SetMeterOverlayState(visible: false, unlocked: true);
+        Assert.False(vm.IsMeterOverlayVisible);
+        Assert.True(vm.IsMeterOverlayUnlocked);
+        Assert.True(vm.AreMeterOverlayAppearanceControlsEnabled);
+        Assert.Equal(loc["Settings_MeterOverlayLock"], vm.EditMeterOverlayButtonLabel);
+
+        vm.SetMeterOverlayState(visible: false, unlocked: false);
+        Assert.False(vm.AreMeterOverlayAppearanceControlsEnabled);
+        Assert.Equal(loc["Settings_MeterOverlayEdit"], vm.EditMeterOverlayButtonLabel);
+    }
+
+    [Fact]
+    public async Task CheckForUpdates_RevertsUpToDateToIdleAndAllowsCleanRetrigger()
+    {
+        var configService = new ConfigService(_configPath);
+        var monitor = new FakeAudioMonitor();
+        using var sound = new SoundAlertService(() => TimeSpan.Zero, new CountingSoundBackend());
+        var loc = new LocalizationService("en");
+        var checker = new StubUpdateChecker(new UpdateCheckResult(UpdateCheckStatus.UpToDate, "v1.2.0", UpdateCheckService.ReleasesPageUrl));
+
+        using var vm = new MainViewModel(monitor, sound, configService, loc, a => a(), new FakeStartupService(), checker);
+        vm.MinUpdateCheckDisplayMs = 0;
+        vm.UpdateStatusResetDelayMs = 60;
+
+        await vm.CheckForUpdatesAsync(isBackground: false);
+        Assert.Equal(UpdateCheckStatus.UpToDate, vm.UpdateStatus);
+
+        await Task.Delay(150);
+        Assert.Equal(UpdateCheckStatus.Idle, vm.UpdateStatus);
+
+        // Second click re-runs cleanly
+        await vm.CheckForUpdatesAsync(isBackground: false);
+        Assert.Equal(UpdateCheckStatus.UpToDate, vm.UpdateStatus);
     }
 }

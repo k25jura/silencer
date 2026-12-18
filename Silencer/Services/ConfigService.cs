@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO;
 using System.Text.Json;
 using Silencer.Models;
@@ -13,11 +14,13 @@ public sealed class ConfigService
     };
 
     private readonly object _ioLock = new();
+    private readonly Func<CultureInfo> _uiCultureProvider;
 
     public string ConfigPath { get; }
 
-    public ConfigService(string? configPath = null)
+    public ConfigService(string? configPath = null, Func<CultureInfo>? uiCultureProvider = null)
     {
+        _uiCultureProvider = uiCultureProvider ?? (() => CultureInfo.CurrentUICulture);
         if (!string.IsNullOrWhiteSpace(configPath))
         {
             ConfigPath = configPath;
@@ -37,17 +40,63 @@ public sealed class ConfigService
             {
                 if (!File.Exists(ConfigPath))
                 {
-                    return new AppConfig().Sanitize();
+                    return CreateFirstLaunchDefaults();
                 }
 
                 var json = File.ReadAllText(ConfigPath);
-                var parsed = JsonSerializer.Deserialize<AppConfig>(json, JsonOptions);
-                return (parsed ?? new AppConfig()).Sanitize();
+                var parsed = JsonSerializer.Deserialize<AppConfig>(json, JsonOptions) ?? new AppConfig();
+                MigrateLegacyFields(json, parsed);
+                return parsed.Sanitize();
             }
             catch
             {
-                return new AppConfig().Sanitize();
+                return CreateFirstLaunchDefaults();
             }
+        }
+    }
+
+    private AppConfig CreateFirstLaunchDefaults()
+    {
+        return new AppConfig
+        {
+            Language = AppConfig.DetectSystemLanguage(_uiCultureProvider())
+        }.Sanitize();
+    }
+
+    private static void MigrateLegacyFields(string json, AppConfig parsed)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                return;
+            }
+
+            bool hasCloseToTray = false;
+            bool? legacyMinimizeToTray = null;
+
+            foreach (var prop in doc.RootElement.EnumerateObject())
+            {
+                if (string.Equals(prop.Name, nameof(AppConfig.CloseToTray), StringComparison.OrdinalIgnoreCase))
+                {
+                    hasCloseToTray = true;
+                }
+                else if (string.Equals(prop.Name, "MinimizeToTray", StringComparison.OrdinalIgnoreCase) &&
+                         prop.Value.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                {
+                    legacyMinimizeToTray = prop.Value.GetBoolean();
+                }
+            }
+
+            if (!hasCloseToTray && legacyMinimizeToTray.HasValue)
+            {
+                parsed.CloseToTray = legacyMinimizeToTray.Value;
+            }
+        }
+        catch
+        {
+            // Ignore malformed legacy migration probes.
         }
     }
 

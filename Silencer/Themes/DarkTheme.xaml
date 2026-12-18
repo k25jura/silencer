@@ -1,5 +1,6 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:controls="clr-namespace:Silencer.Controls">
 
     <!-- Bundled Manrope font (Regular, Medium, SemiBold, Bold; Latin + Cyrillic; SIL OFL 1.1) -->
     <FontFamily x:Key="AppFontFamily">pack://application:,,,/Silencer;component/Assets/Fonts/#Manrope</FontFamily>
@@ -50,6 +51,13 @@
         <Setter Property="FontSize" Value="17.5" />
         <Setter Property="FontWeight" Value="Bold" />
         <Setter Property="Margin" Value="0,0,0,14" />
+    </Style>
+
+    <Style x:Key="SettingsSubHeaderStyle" TargetType="TextBlock">
+        <Setter Property="Foreground" Value="{StaticResource TextTertiaryBrush}" />
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="Margin" Value="0,4,0,12" />
     </Style>
 
     <Style x:Key="OptionTitleStyle" TargetType="TextBlock">
@@ -306,6 +314,7 @@
         <Setter Property="Height" Value="24" />
         <Setter Property="IsMoveToPointEnabled" Value="True" />
         <Setter Property="FocusVisualStyle" Value="{StaticResource FocusVisualStyle}" />
+        <Setter Property="controls:MotionBehaviors.EnableDisabledFade" Value="True" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Slider">
@@ -339,7 +348,7 @@
                                 </RepeatButton>
                             </Track.IncreaseRepeatButton>
                             <Track.Thumb>
-                                <Thumb Width="15" Height="15" Cursor="Hand">
+                                <Thumb Width="15" Height="15" Cursor="Hand" controls:MotionBehaviors.EnableThumbScale="True">
                                     <Thumb.Template>
                                         <ControlTemplate TargetType="Thumb">
                                             <Border x:Name="ThumbCircle"
@@ -349,14 +358,11 @@
                                                     Background="{StaticResource AccentWhiteBrush}"
                                                     BorderBrush="{StaticResource WindowBgBrush}"
                                                     BorderThickness="1.5"
+                                                    RenderTransformOrigin="0.5,0.5"
                                                     SnapsToDevicePixels="True" />
                                             <ControlTemplate.Triggers>
                                                 <Trigger Property="IsMouseOver" Value="True">
                                                     <Setter TargetName="ThumbCircle" Property="BorderBrush" Value="{StaticResource BorderStrongBrush}" />
-                                                </Trigger>
-                                                <Trigger Property="IsDragging" Value="True">
-                                                    <Setter TargetName="ThumbCircle" Property="Width" Value="16" />
-                                                    <Setter TargetName="ThumbCircle" Property="Height" Value="16" />
                                                 </Trigger>
                                             </ControlTemplate.Triggers>
                                         </ControlTemplate>
@@ -370,11 +376,12 @@
         </Setter>
     </Style>
 
-    <!-- Monochrome Toggle Switch (CheckBox) -->
+    <!-- Monochrome Toggle Switch (CheckBox) with smooth travel, smear stretch, and color fade -->
     <Style x:Key="MonochromeToggleStyle" TargetType="CheckBox">
         <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FocusVisualStyle" Value="{StaticResource FocusVisualStyle}" />
+        <Setter Property="controls:MotionBehaviors.EnableToggleMotion" Value="True" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="CheckBox">
@@ -382,8 +389,8 @@
                             Width="38"
                             Height="21"
                             CornerRadius="10.5"
-                            Background="{StaticResource ControlPressedBrush}"
-                            BorderBrush="{StaticResource BorderStrongBrush}"
+                            Background="#2A2A2E"
+                            BorderBrush="#3B3B40"
                             BorderThickness="1"
                             Padding="2"
                             SnapsToDevicePixels="True">
@@ -393,15 +400,10 @@
                                 CornerRadius="7.5"
                                 HorizontalAlignment="Left"
                                 VerticalAlignment="Center"
-                                Background="{StaticResource TextSecondaryBrush}" />
+                                Background="#9A9AA0"
+                                RenderTransformOrigin="0.5,0.5" />
                     </Border>
                     <ControlTemplate.Triggers>
-                        <Trigger Property="IsChecked" Value="True">
-                            <Setter TargetName="Track" Property="Background" Value="{StaticResource AccentWhiteBrush}" />
-                            <Setter TargetName="Track" Property="BorderBrush" Value="{StaticResource AccentWhiteBrush}" />
-                            <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right" />
-                            <Setter TargetName="Knob" Property="Background" Value="{StaticResource WindowBgBrush}" />
-                        </Trigger>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Track" Property="Opacity" Value="0.88" />
                         </Trigger>
@@ -489,6 +491,7 @@
         <Setter Property="FontSize" Value="12.5" />
         <Setter Property="ItemContainerStyle" Value="{StaticResource MonochromeComboBoxItemStyle}" />
         <Setter Property="FocusVisualStyle" Value="{StaticResource FocusVisualStyle}" />
+        <Setter Property="controls:MotionBehaviors.EnableDisabledFade" Value="True" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ComboBox">
@@ -519,7 +522,9 @@
                                                   StrokeEndLineCap="Round"
                                                   StrokeLineJoin="Round"
                                                   HorizontalAlignment="Center"
-                                                  VerticalAlignment="Center" />
+                                                  VerticalAlignment="Center"
+                                                  RenderTransformOrigin="0.5,0.5"
+                                                  controls:MotionBehaviors.ChevronExpanded="{Binding IsChecked, RelativeSource={RelativeSource TemplatedParent}}" />
                                         </Grid>
                                     </Border>
                                     <ControlTemplate.Triggers>
@@ -646,6 +651,7 @@
         <Setter Property="FontSize" Value="12.5" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
         <Setter Property="SnapsToDevicePixels" Value="True" />
+        <Setter Property="controls:MotionBehaviors.EnableDisabledFade" Value="True" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="TextBox">

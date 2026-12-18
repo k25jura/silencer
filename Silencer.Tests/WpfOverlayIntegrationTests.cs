@@ -139,6 +139,12 @@ public sealed class WpfOverlayIntegrationTests
                 IntPtr hwnd = helper.EnsureHandle();
                 Assert.NotEqual(IntPtr.Zero, hwnd);
 
+                // Verify native Win32 caption + minimize styles are preserved for Windows DWM animations
+                long style = Win32.GetWindowLongPtr(hwnd, Win32.GWL_STYLE);
+                Assert.NotEqual(0, style & Win32.WS_CAPTION);
+                Assert.NotEqual(0, style & Win32.WS_MINIMIZEBOX);
+                Assert.NotEqual(0, style & Win32.WS_SYSMENU);
+
                 // Force full WPF template instantiation & layout pass across all pages
                 window.Measure(new Size(600, 800));
                 window.Arrange(new Rect(0, 0, 600, 800));
@@ -179,6 +185,7 @@ public sealed class WpfOverlayIntegrationTests
                 vm.ToggleGraphCommand.Execute(null);
                 Assert.True(vm.IsGraphExpanded);
 
+                window.AllowCloseForShutdown();
                 window.Close();
             }
             catch (Exception ex)
@@ -241,6 +248,22 @@ public sealed class WpfOverlayIntegrationTests
                 Assert.InRange(readBack.Top, 199.0, 201.0);
                 Assert.InRange(readBack.Width, 319.0, 321.0);
                 Assert.InRange(readBack.Height, 67.0, 69.0);
+
+                // Verify pause indicator appears on desktop overlay at both minimized (40px) and maximized (88px) heights
+                var meterControl = (Silencer.Controls.LevelMeterControl)meterOverlay.FindName("OverlayLevelMeter");
+                Assert.NotNull(meterControl);
+                meterOverlay.ShowOverlay(startUnlocked: false);
+                meterOverlay.UpdateLayout();
+                Assert.False(meterControl.IsPauseBadgeVisible);
+
+                vm.StopMonitoring();
+                meterOverlay.ApplyCardBounds(new Rect(100, 200, 200, 40));
+                meterOverlay.UpdateLayout();
+                Assert.True(meterControl.IsPauseBadgeVisible);
+
+                meterOverlay.ApplyCardBounds(new Rect(100, 200, 360, 88));
+                meterOverlay.UpdateLayout();
+                Assert.True(meterControl.IsPauseBadgeVisible);
 
                 meterOverlay.Shutdown();
             }

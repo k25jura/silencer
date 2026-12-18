@@ -84,8 +84,12 @@
                       Canvas.Left="0"
                       Background="Transparent"
                       Cursor="SizeWE"
+                      RenderTransformOrigin="0.5,0.5"
                       MouseEnter="OnPickerMouseEnter"
                       MouseLeave="OnPickerMouseLeave">
+                    <Grid.RenderTransform>
+                        <ScaleTransform x:Name="ThresholdPickerScale" ScaleX="1" ScaleY="1" />
+                    </Grid.RenderTransform>
                     <!-- Top rounded downward pointer -->
                     <Path x:Name="TopThresholdArrow"
                           Data="M 1.4,0.8 L 6.6,0.8 Q 8.0,0.8 7.2,2.1 L 4.7,5.4 Q 4.0,6.3 3.3,5.4 L 0.8,2.1 Q 0.0,0.8 1.4,0.8 Z"
@@ -116,6 +120,29 @@
                           Fill="#E5484D" />
                 </Grid>
             </Canvas>
+
+            <!-- Compact desktop overlay pause indicator (centered dual vertical bars, no background pill) -->
+            <StackPanel x:Name="PauseOverlayBadge"
+                        Orientation="Horizontal"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Opacity="0"
+                        IsHitTestVisible="False">
+                <StackPanel.Effect>
+                    <DropShadowEffect Color="Black" BlurRadius="5" ShadowDepth="0" Opacity="0.85" />
+                </StackPanel.Effect>
+                <Border x:Name="PauseBarLeft"
+                        Width="3"
+                        Height="10"
+                        CornerRadius="1.5"
+                        Background="#D8D8DF"
+                        Margin="0,0,3,0" />
+                <Border x:Name="PauseBarRight"
+                        Width="3"
+                        Height="10"
+                        CornerRadius="1.5"
+                        Background="#D8D8DF" />
+            </StackPanel>
         </Grid>
 
         <!-- Scale labels (-60 .. 0 dBFS), tucked cleanly right below the meter -->
